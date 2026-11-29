@@ -50,7 +50,9 @@ use std::collections::BTreeMap;
 use crate::build::{
     StructProperty, StructPropertySerde, StructPropertyState, Type, all_named_types,
 };
-use crate::settings::{ContainerType, OptionalContainer, OptionalNullable, OptionalUnit, Settings};
+use crate::settings::{
+    ContainerType, OptionalContainer, OptionalNullable, OptionalUnit, OptionalValue, Settings,
+};
 
 /// The predicate a field's `skip_serializing_if` attribute specifies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,13 +85,9 @@ pub(crate) enum PropertyRepr<'a, Id> {
     /// `Option<T>` with `default`, `deserialize_some`, and the `is_none`
     /// skip: absent is `None` and `null` is an error.
     NonNullOption,
-    // `Option<T>` with only the `is_none` skip: absent and `null` both
-    // read as `None`, which is serde's own handling of an `Option`. This
-    // is the rendering of an optional property under the `AllowNull`
-    // setting proposed in typespace #68; it is here as a note until that
-    // setting exists.
-    //
-    // NullableOption,
+    /// `Option<T>` with only the `is_none` skip, so absent and `null` both read
+    /// as `None`, which is serde's own handling of an `Option`.
+    NullableOption,
     /// `Option<T>` with no attribute, for a flattened property only: serde
     /// reads it as `Some` when the leftover keys parse as `T` and `None`
     /// otherwise, and serializes `None` as no additional keys.
@@ -211,9 +209,12 @@ impl<'a, Id: Ord> PropertyRepr<'a, Id> {
                 OptionalUnit::AbsentAsNone => Self::NonNullOption,
             },
 
-            // An optional typed field may not be null; we use the
-            // json_serde::deserialize_some function to enforce this.
-            (_, StructPropertyState::Optional, _) => Self::NonNullOption,
+            // An optional typed field may not be null unless the settings allow
+            // it, and json_serde::deserialize_some enforces that.
+            (_, StructPropertyState::Optional, _) => match settings.optional_value {
+                OptionalValue::RejectNull => Self::NonNullOption,
+                OptionalValue::AllowNull => Self::NullableOption,
+            },
         }
     }
 

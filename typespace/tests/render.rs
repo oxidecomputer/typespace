@@ -12,7 +12,7 @@ use typespace::build::{
 use typespace::error::{Error, NameAxis, OffenderReason, Relation, RequirementOrigin};
 use typespace::settings::{
     ContainerType, ForeignTrait, GeneratedCrate, OptionalContainer, OptionalNullable, OptionalUnit,
-    Settings, Std,
+    OptionalValue, Settings, Std,
 };
 use typespace::{TraitProvision, TypespaceBuilder, TypespaceTrait, TypespaceTraitSet, no_cycles};
 use typespace_test_macro::{check_and_include, typespace_builder};
@@ -2845,6 +2845,81 @@ fn test_optional_fields() {
         let d = import::AbsentAsNone::default();
         assert_eq!(d.optional_vec, Some(vec!["x".to_string()]));
         assert_eq!(d.inner, Some(import::absent_as_none::Inner { a: 7 }));
+    }
+}
+
+// An `Optional` property whose type is not an `Option`, a container, or the
+// unit type, under each `OptionalValue` setting. Both render as `Option<T>`
+// and read an absent field as `None`, and they differ in what they make of
+// `null`.
+fn optional_value_codespace() -> proc_macro2::TokenStream {
+    let settings = |optional_value| {
+        Settings::minimal()
+            .with_std(Std::Unqualified)
+            .with_required_trait(TypespaceTrait::Debug)
+            .with_required_trait(TypespaceTrait::PartialEq)
+            .with_required_trait(TypespaceTrait::Serialize)
+            .with_required_trait(TypespaceTrait::Deserialize)
+            .with_desired_trait(TypespaceTrait::Default)
+            .with_optional_value(optional_value)
+    };
+    let reject_null = typespace_builder!(settings(OptionalValue::RejectNull), {
+        struct RejectNull {
+            value: Optional<i64>,
+            name: Optional<String>,
+        }
+    });
+    let allow_null = typespace_builder!(settings(OptionalValue::AllowNull), {
+        struct AllowNull {
+            value: Optional<i64>,
+            name: Optional<String>,
+        }
+    });
+
+    let mut codespace = Codespace::default();
+    for (name, builder) in [("RejectNull", reject_null), ("AllowNull", allow_null)] {
+        let ts = builder.finalize(no_cycles).unwrap();
+        let modname = heck::ToSnakeCase::to_snake_case(name);
+        let modname_ident = format_ident!("{modname}");
+        let m = common::codespace(&ts).into_root_mod();
+        let root_mod = codespace.get_root_mod();
+        root_mod.replace_mod(modname, m);
+        root_mod.add_item(name, quote! { pub use #modname_ident::*; });
+    }
+    codespace.into_stream()
+}
+
+#[test]
+fn test_optional_value() {
+    let out = optional_value_codespace();
+
+    #[check_and_include("tests/output/test_optional_value.rs", out)]
+    fn inner() {
+        // Under RejectNull an absent field is None and null is an error.
+        let v: import::RejectNull = serde_json::from_str(r#"{}"#).unwrap();
+        assert_eq!(v.value, None);
+        assert!(serde_json::from_str::<import::RejectNull>(r#"{"value": null}"#).is_err());
+
+        // Under AllowNull absent and null are both None.
+        let v: import::AllowNull = serde_json::from_str(r#"{}"#).unwrap();
+        assert_eq!(v.value, None);
+        let v: import::AllowNull =
+            serde_json::from_str(r#"{"value": null, "name": null}"#).unwrap();
+        assert_eq!(v.value, None);
+        assert_eq!(v.name, None);
+        let v: import::AllowNull = serde_json::from_str(r#"{"value": 3, "name": "n"}"#).unwrap();
+        assert_eq!(v.value, Some(3));
+        assert_eq!(v.name.as_deref(), Some("n"));
+
+        // Both leave None out of the output.
+        assert_eq!(
+            serde_json::to_string(&import::AllowNull::default()).unwrap(),
+            "{}"
+        );
+        assert_eq!(
+            serde_json::to_string(&import::RejectNull::default()).unwrap(),
+            "{}"
+        );
     }
 }
 

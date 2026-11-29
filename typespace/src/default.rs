@@ -976,12 +976,12 @@ where
                                 // field is a Never, whose walk refuses any
                                 // value.
                                 PropertyRepr::Value { .. } | PropertyRepr::Absent => value?,
-                                PropertyRepr::NonNullOption | PropertyRepr::FlattenedOption => {
-                                    value?.map(|prop_value| {
-                                        let some = self.render_option_variant2("Some");
-                                        quote! { #some(#prop_value) }
-                                    })
-                                }
+                                PropertyRepr::NonNullOption
+                                | PropertyRepr::NullableOption
+                                | PropertyRepr::FlattenedOption => value?.map(|prop_value| {
+                                    let some = self.render_option_variant2("Some");
+                                    quote! { #some(#prop_value) }
+                                }),
                                 // Construct the custom type
                                 PropertyRepr::CustomOption { inner, .. } => {
                                     self.at(state, id, relation.clone(), |state| {

@@ -49,6 +49,11 @@ pub struct Settings {
     #[serde(default)]
     pub optional_unit: OptionalUnit,
 
+    /// How other typed fields that may be absent are represented; see
+    /// [`OptionalValue`]. The default is `RejectNull`.
+    #[serde(default)]
+    pub optional_value: OptionalValue,
+
     /// The container [`Type::Map`](crate::build::Type) renders as: its
     /// path, what it demands of its key and value types, and what it
     /// implements.
@@ -182,6 +187,7 @@ impl Settings {
             optional_nullable: Default::default(),
             optional_container: Default::default(),
             optional_unit: Default::default(),
+            optional_value: Default::default(),
             map_type: Self::default_map_type(),
             set_type: Self::default_set_type(),
             vec_type: Self::default_vec_type(),
@@ -281,6 +287,14 @@ impl Settings {
     /// see [`OptionalUnit`]. The default is [`OptionalUnit::AbsentAsUnit`].
     pub fn with_optional_unit(mut self, optional_unit: OptionalUnit) -> Self {
         self.optional_unit = optional_unit;
+        self
+    }
+
+    /// Set the [`OptionalValue`] handling of a field that may be absent and
+    /// whose type is not an `Option`, a container, or the unit type. The
+    /// default is [`OptionalValue::RejectNull`].
+    pub fn with_optional_value(mut self, optional_value: OptionalValue) -> Self {
+        self.optional_value = optional_value;
         self
     }
 
@@ -1316,6 +1330,22 @@ pub enum OptionalUnit {
     /// Model a unit field with an enclosing `Option` type so that a `None`
     /// value indicates that the field is absent.
     AbsentAsNone,
+}
+
+/// Specify the modeling of typed fields that may be absent, where the type
+/// is not an `Option`, a container, or the unit type. Each renders as an
+/// `Option<T>` whose `None` means the field is absent, and the variants
+/// differ in what they make of a `null`.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum OptionalValue {
+    #[default]
+    /// Reject `null`, so the field may be absent but, when present, must hold
+    /// a value. This is precise, and the default.
+    RejectNull,
+    /// Read `null` as `None`, as serde does for a plain `Option<T>`, so an
+    /// absent field and a `null` one are the same.
+    AllowNull,
 }
 
 /// A crate that generated code references by path.

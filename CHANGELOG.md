@@ -2,6 +2,12 @@
 
 ## Next
 
+* An `Optional` whose type is not an `Option`, a container, or the unit type
+  has an `optional_value` setting. `RejectNull`, the default, keeps the
+  rendering that rejects `null`. `AllowNull` renders a plain `Option` with the
+  `is_none` skip, which reads an absent field and `null` alike as `None`.
+  (#68)
+
 ## [0.1.4] - 2026-11-23
 
 * Lower the MSRV to 1.88: the newest compiler the crate itself needs (for

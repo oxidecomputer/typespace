@@ -704,6 +704,7 @@ pub enum StructPropertySerde {
 /// - `Option` -- [`Settings::optional_nullable`]
 /// - `Vec`, `Set`, `Map` -- [`Settings::optional_container`]
 /// - `Unit` -- [`Settings::optional_unit`]
+/// - any other type -- [`Settings::optional_value`]
 ///
 /// A flattened property ignores these settings: it renders as its type, or as
 /// an `Option` of it when `Optional`.

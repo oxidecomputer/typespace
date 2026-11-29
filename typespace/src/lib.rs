@@ -202,7 +202,8 @@
 //!     field from a present one and rejects `null`), unless it is a
 //!     container or the unit type left unwrapped by
 //!     [`settings::OptionalContainer::AbsentAsEmpty`] or
-//!     [`settings::OptionalUnit::AbsentAsUnit`]; a flattened property
+//!     [`settings::OptionalUnit::AbsentAsUnit`], or any other type under
+//!     [`settings::OptionalValue::AllowNull`]; a flattened property
 //!     needs nothing;
 //!   - a property with [`build::StructPropertyState::Optional`] whose
 //!     type is an `Option`, when
@@ -2059,6 +2060,16 @@ impl<'a, Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TypespaceRendere
                     serde_options.push(quote! { skip_serializing_if = #is_none });
                     // TODO schemars schema_with
 
+                    (
+                        quote! { #std_opt_type<#ty_ident> },
+                        quote! { #std_opt_type<#ty_ident_scoped> },
+                    )
+                }
+                // serde reads an absent Option as None, so `default` is not
+                // needed here.
+                PropertyRepr::NullableOption => {
+                    let is_none = format!("{std_opt_type_str}::is_none");
+                    serde_options.push(quote! { skip_serializing_if = #is_none });
                     (
                         quote! { #std_opt_type<#ty_ident> },
                         quote! { #std_opt_type<#ty_ident_scoped> },
