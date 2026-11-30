@@ -16,7 +16,7 @@ fn expansion() {
                                 (
                                     "version".to_string(),
                                     ::serde_json::Value::Number(
-                                        ::serde_json::Number::from(1i64),
+                                        ::serde_json::Number::from(1u64),
                                     ),
                                 ),
                             ]
