@@ -220,6 +220,42 @@ pub fn check_and_include(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// `..` is the background statement, so a bound naming a trait
 /// outright wins wherever the two disagree.
 ///
+/// # Constraints
+///
+/// A newtype struct, and only a newtype struct, takes constraint
+/// attributes, named after the JSON Schema keywords they lower to:
+///
+/// ```ignore
+/// #[min_length = 1, max_length = 64, pattern = "^a", pattern = "k$"]
+/// struct Code(String);
+///
+/// #[exclusive_minimum = 0.0, maximum = 1.0]
+/// struct Ratio(f64);
+///
+/// #[allow = ["tomax", "xamot"]]
+/// struct Twin(String);
+/// ```
+///
+/// Each attribute belongs to one `NewtypeConstraints` variant, and a
+/// newtype carries attributes of one variant; mixing two (a
+/// `min_length` with a `min_items`) is a compile error naming both.
+/// `pattern` may repeat, adding to `patterns` in source order; every
+/// other constraint attribute appears at most once.
+///
+/// The numeric attributes serve both `Integer` and `Float`, and the
+/// literal kind picks the variant: integer literals (`#[minimum = 5]`)
+/// lower to `Integer`, float literals (`#[minimum = 5.0]`) to `Float`,
+/// and mixing the two on one newtype is an error. `exclusive_minimum`
+/// and `exclusive_maximum` take only a float literal, since an integer
+/// constraint states the adjacent inclusive bound instead;
+/// `exclusive_minimum` does not combine with `minimum`, nor
+/// `exclusive_maximum` with `maximum`.
+///
+/// The macro checks only what the attributes themselves say. Whether a
+/// bound fits the inner type, whether it is vacuous, and whether a
+/// pattern or schema compiles are the builder's and finalize's to
+/// judge, as they are through the builder API.
+///
 /// # Attributes
 ///
 /// - Field `#[default]`: `StructPropertyState::Default`.
@@ -249,6 +285,19 @@ pub fn check_and_include(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// - Variant or tuple struct `#[tuple]`: keeps a single-type payload
 ///   from collapsing into the newtype form. Valid only on a payload of
 ///   one type, since any other number of types is already a tuple.
+/// - Newtype `#[min_length = N]`, `#[max_length = N]`,
+///   `#[pattern = "re"]` (repeatable): `NewtypeConstraints::String`.
+/// - Newtype `#[min_items = N]`, `#[max_items = N]`:
+///   `NewtypeConstraints::Array`.
+/// - Newtype `#[minimum = N]`, `#[maximum = N]`, `#[multiple_of = N]`
+///   with integer literals: `NewtypeConstraints::Integer`.
+/// - Newtype `#[minimum = X]`, `#[maximum = X]`,
+///   `#[exclusive_minimum = X]`, `#[exclusive_maximum = X]`,
+///   `#[multiple_of = X]` with float literals:
+///   `NewtypeConstraints::Float`, each bound a `FloatConstraint`.
+/// - Newtype `#[allow = [V, ..]]` / `#[deny = [V, ..]]`:
+///   `NewtypeConstraints::AllowList` / `DenyList`, each a nonempty list.
+/// - Newtype `#[schema = V]`: `NewtypeConstraints::JsonSchema(V)`.
 /// - `///` on a struct, an enum, or a type alias: `.description(...)`.
 ///   On a field or an enum variant: `.with_description(...)`. Not
 ///   valid on a `native` item, which has no description slot, or on
