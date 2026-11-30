@@ -168,68 +168,9 @@ fn flattened_property_may_not_be_an_option() {
 #[test]
 #[ignore = "the rendered list check compares constructed values"]
 fn list_membership_is_json_equality_in_rendered_code() {
-    use serde_json::json;
-    use typespace::TypespaceBuilder;
-    use typespace::build::{
-        JsonValue, NewtypeConstraints, NewtypeStruct, Struct, StructProperty, StructPropertyState,
-        Type,
-    };
     use typespace::error::Error;
 
-    // `Holder.value` is a `Listed`, with the given default if any.
-    fn build(
-        default: Option<serde_json::Value>,
-    ) -> Result<typespace::Typespace<String>, Error<String>> {
-        let settings = Settings::minimal().with_required_trait(TypespaceTrait::Deserialize);
-        let mut builder = TypespaceBuilder::new(settings);
-        builder
-            .insert("u32".to_string(), Type::Integer("u32".to_string()))
-            .unwrap();
-        builder
-            .insert(
-                "Inner".to_string(),
-                Struct::new()
-                    .name("Inner")
-                    .properties(vec![
-                        StructProperty::new("a", "u32".to_string())
-                            .with_state(StructPropertyState::Required),
-                        StructProperty::new("b", "u32".to_string())
-                            .with_state(StructPropertyState::DefaultValue(JsonValue(json!(0)))),
-                    ])
-                    .build()
-                    .unwrap(),
-            )
-            .unwrap();
-        builder
-            .insert(
-                "Listed".to_string(),
-                Type::NewtypeStruct(
-                    NewtypeStruct::new("Inner".to_string())
-                        .name("Listed")
-                        .constraints(NewtypeConstraints::AllowList(vec![JsonValue(
-                            json!({"a": 1, "b": 0}),
-                        )])),
-                ),
-            )
-            .unwrap();
-        let state = match default {
-            Some(value) => StructPropertyState::DefaultValue(JsonValue(value)),
-            None => StructPropertyState::Required,
-        };
-        builder
-            .insert(
-                "Holder".to_string(),
-                Struct::new()
-                    .name("Holder")
-                    .properties(vec![
-                        StructProperty::new("value", "Listed".to_string()).with_state(state),
-                    ])
-                    .build()
-                    .unwrap(),
-            )
-            .unwrap();
-        builder.finalize(no_cycles)
-    }
+    let settings = || Settings::minimal().with_required_trait(TypespaceTrait::Deserialize);
 
     // The impl block that starts with `header`, through its closing brace.
     fn impl_block<'a>(rendered: &'a str, header: &str) -> &'a str {
@@ -243,13 +184,43 @@ fn list_membership_is_json_equality_in_rendered_code() {
     }
 
     // Finalize reads the list literally.
-    let err = build(Some(json!({"a": 1})))
-        .err()
-        .expect("a default the list does not contain");
+    let err = typespace_builder!(settings(), {
+        struct Inner {
+            a: u32,
+            #[default = 0]
+            b: u32,
+        }
+
+        #[allow = [{ a: 1, b: 0 }]]
+        struct Listed(Inner);
+
+        struct Holder {
+            #[default = { a: 1 }]
+            value: Listed,
+        }
+    })
+    .finalize(no_cycles)
+    .err()
+    .expect("a default the list does not contain");
     assert!(matches!(err, Error::InvalidDefault { .. }), "{err:?}");
 
     // The rendered impls do too.
-    let ts = build(None).unwrap();
+    let ts = typespace_builder!(settings(), {
+        struct Inner {
+            a: u32,
+            #[default = 0]
+            b: u32,
+        }
+
+        #[allow = [{ a: 1, b: 0 }]]
+        struct Listed(Inner);
+
+        struct Holder {
+            value: Listed,
+        }
+    })
+    .finalize(no_cycles)
+    .unwrap();
     let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
     let rendered = prettyplease::unparse(&file);
 
