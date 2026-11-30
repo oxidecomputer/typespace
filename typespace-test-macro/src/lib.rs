@@ -277,9 +277,10 @@ pub fn check_and_include(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// a compile error naming the mistake, as is repeating one.
 ///
 /// `V` is JSON-ish: objects (`{ k: v, .. }`, unquoted-ident or
-/// string-literal keys), arrays, strings, numbers (an integer literal from
-/// `i64::MIN` to `u64::MAX`, or a float literal, without a suffix),
-/// `true`, `false`, `null`, nested arbitrarily, trailing commas permitted.
+/// string-literal keys, each key once), arrays, strings, numbers (an
+/// integer literal from `i64::MIN` to `u64::MAX`, or a float literal,
+/// without a suffix), `true`, `false`, `null`, nested arbitrarily,
+/// trailing commas permitted.
 #[proc_macro]
 pub fn typespace_builder(input: TokenStream) -> TokenStream {
     builder::expand(input.into()).into()

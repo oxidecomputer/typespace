@@ -361,8 +361,8 @@ struct JsonValue {
 /// The top-level form of a [`JsonValue`].
 enum JsonKind {
     String(LitStr),
-    /// An array; an element is `Some` when it is a string literal.
-    Array(Vec<Option<LitStr>>),
+    /// An array, with each element's own value.
+    Array(Vec<JsonValue>),
     Other,
 }
 
@@ -577,9 +577,9 @@ fn expect_string_list(entry: &AttrEntry) -> syn::Result<Vec<String>> {
             ..
         }) if !items.is_empty() => items
             .iter()
-            .map(|item| match item {
-                Some(text) => Ok(text.value()),
-                None => Err(wanted()),
+            .map(|item| match &item.kind {
+                JsonKind::String(text) => Ok(text.value()),
+                _ => Err(wanted()),
             })
             .collect(),
         _ => Err(wanted()),
@@ -886,6 +886,7 @@ fn parse_json_value(input: ParseStream) -> syn::Result<JsonValue> {
         let content;
         braced!(content in input);
         let mut entries = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
         while !content.is_empty() {
             // Allow strings or idents for convenience.
             let key = if content.peek(LitStr) {
@@ -894,6 +895,14 @@ fn parse_json_value(input: ParseStream) -> syn::Result<JsonValue> {
                 let ident = content.parse::<Ident>()?;
                 LitStr::new(&ident.to_string(), ident.span())
             };
+            // A JSON object has one value per key; the map the tokens
+            // build would keep the last one and lose the rest silently.
+            if !seen.insert(key.value()) {
+                return Err(syn::Error::new_spanned(
+                    &key,
+                    format!("duplicate key `{}`", key.value()),
+                ));
+            }
             content.parse::<Token![:]>()?;
             let value = parse_json_value(&content)?.tokens;
             entries.push(quote! { (#key.to_string(), #value) });
@@ -918,15 +927,8 @@ fn parse_json_value(input: ParseStream) -> syn::Result<JsonValue> {
         let content;
         bracketed!(content in input);
         let mut items = Vec::new();
-        let mut strings = Vec::new();
         while !content.is_empty() {
-            let is_string = content.peek(LitStr);
-            let value = parse_json_value(&content)?;
-            strings.push(match value.kind {
-                JsonKind::String(lit) if is_string => Some(lit),
-                _ => None,
-            });
-            items.push(value.tokens);
+            items.push(parse_json_value(&content)?);
             if content.peek(Token![,]) {
                 content.parse::<Token![,]>()?;
             } else {
@@ -936,13 +938,14 @@ fn parse_json_value(input: ParseStream) -> syn::Result<JsonValue> {
         if !content.is_empty() {
             return Err(content.error("expected `,` or `]`"));
         }
+        let tokens = items.iter().map(|item| &item.tokens);
         Ok(JsonValue {
             tokens: quote! {
                 ::serde_json::Value::Array(
-                    [ #(#items),* ].into_iter().collect()
+                    [ #(#tokens),* ].into_iter().collect()
                 )
             },
-            kind: JsonKind::Array(strings),
+            kind: JsonKind::Array(items),
         })
     } else if input.peek(LitStr) {
         let lit: LitStr = input.parse()?;
@@ -2871,5 +2874,21 @@ mod tests {
             let out = expand_json(value);
             assert!(out.contains("writethenumberwithoutasuffix"), "{out}");
         }
+    }
+
+    /// A key written twice is an error, whether as two identifiers, two
+    /// strings, or one of each.
+    #[test]
+    fn json_duplicate_key_is_a_compile_error() {
+        for value in [
+            quote! { { a: 1, a: 2 } },
+            quote! { { "a": 1, "a": 2 } },
+            quote! { { a: 1, "a": 2 } },
+        ] {
+            let out = expand_json(value);
+            assert!(out.contains("duplicatekey`a`"), "{out}");
+        }
+        let out = expand_json(quote! { { a: { b: 1 }, c: { b: 2 } } });
+        assert!(!out.contains("duplicatekey"), "{out}");
     }
 }
