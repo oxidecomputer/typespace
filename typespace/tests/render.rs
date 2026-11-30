@@ -8614,10 +8614,8 @@ fn test_crate_path_overrides() {
 // nested JSON survives structural construction through a custom serde_json
 // path, without runtime parsing.
 //
-// Built through the builder API rather than typespace_builder!: the
-// assertion compares the schema against the same `value` the list holds,
-// and that value's `u64::MAX` is past the macro's number grammar, which
-// reads an integer literal as an `i64`.
+// The list value appears twice: once as the macro's literal and once as
+// the runtime value the schema assertion compares against.
 #[test]
 fn test_render_constrained_newtype_deny_list() {
     let settings = Settings::minimal()
@@ -8626,18 +8624,12 @@ fn test_render_constrained_newtype_deny_list() {
     let value = serde_json::json!({
         "a": [-7, u64::MAX, 1.5, "quote\"\n", true, false, null, {}, []]
     });
-    let mut builder = TypespaceBuilder::new(settings);
-    builder.insert("json".to_string(), Type::JsonValue).unwrap();
-    builder
-        .insert(
-            "denied".to_string(),
-            Type::NewtypeStruct(
-                NewtypeStruct::new("json".to_string())
-                    .name("DeniedJson")
-                    .constraints(NewtypeConstraints::DenyList(vec![JsonValue(value.clone())])),
-            ),
-        )
-        .unwrap();
+    let builder = typespace_builder!(settings, {
+        #[deny = [{
+            a: [-7, 18446744073709551615, 1.5, "quote\"\n", true, false, null, {}, []],
+        }]]
+        struct DeniedJson(JsonValue);
+    });
     let ts = builder.finalize(no_cycles).unwrap();
     let out = common::codespace(&ts).into_stream();
     assert!(!out.to_string().contains("from_str"));
