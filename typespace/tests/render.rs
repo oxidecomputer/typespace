@@ -1200,6 +1200,9 @@ fn test_map_key_struct_with_float() {
 }
 
 // Inserting two types with the same ID is a caller error.
+// Built through the builder API: the macro rejects a repeated item name at
+// compile time and inserts each anonymous node once, so it cannot produce a
+// duplicate id.
 #[test]
 fn test_duplicate_type_id() {
     let mut builder = TypespaceBuilder::default();
@@ -1216,6 +1219,8 @@ fn test_duplicate_type_id() {
 // the caller and rendering cannot invent one. A name that was set goes
 // through identifier validation, where the empty string fails like any
 // other garbage.
+// Built through the builder API: the macro names every item and unwraps
+// every build(), so it cannot reach the error from build().
 #[test]
 fn test_missing_type_name() {
     let err = Struct::<String>::new().build().unwrap_err();
@@ -1234,6 +1239,8 @@ fn test_missing_type_name() {
 // Type, property, and variant names must be plain Rust identifiers:
 // keywords (including gen, a keyword only as of edition 2024), raw
 // identifiers, and lexical garbage are all rejected at build().
+// Built through the builder API: the macro unwraps every build(), so a name
+// that build() rejects would panic the macro rather than return the error.
 #[test]
 fn test_invalid_names() {
     let err = Struct::<String>::new().name("type").build().unwrap_err();
@@ -1277,6 +1284,8 @@ fn test_invalid_names() {
 
 // An enum's tagging scheme has no presumed default; building without one
 // is an error.
+// Built through the builder API: the macro always gives an enum a tagging
+// scheme, so it cannot produce an enum without one.
 #[test]
 fn test_missing_tag_type() {
     let err = Enum::<String>::new().name("E").build().unwrap_err();
@@ -1288,6 +1297,9 @@ fn test_missing_tag_type() {
 
 // Property and variant names must be unique on both the Rust axis and the
 // wire axis (the serialized name after any rename).
+// Built through the builder API: the macro unwraps every build(), so a
+// duplicate property or variant name would panic the macro rather than
+// return the error.
 #[test]
 fn test_duplicate_item_names() {
     // Two properties with the same Rust name.
@@ -1356,6 +1368,8 @@ fn test_duplicate_item_names() {
 
 // Two types sharing a name is a converter bug caught at validate() and
 // finalize(); typespace reports rather than renames.
+// Built through the builder API: the macro rejects a repeated item name at
+// compile time, so it cannot produce two types that share a name.
 #[test]
 fn test_duplicate_type_names() {
     let mut builder = TypespaceBuilder::default();
@@ -1388,6 +1402,8 @@ fn test_duplicate_type_names() {
 // Type's variants are not sealed, so an unbuilt shape can be smuggled into
 // a Type value directly; insertion re-runs the build() checks and rejects
 // it.
+// Built through the builder API: the macro only produces built shapes, and
+// unwraps every insertion, so it cannot reach the error from insert().
 #[test]
 fn test_insert_unbuilt_shape() {
     let mut builder = TypespaceBuilder::default();
@@ -1415,6 +1431,8 @@ fn test_insert_unbuilt_shape() {
 // that already exists: `UnitStruct` if there is no rest, `NewtypeStruct`
 // over the sequence type if there is. `build()` rejects both, naming the
 // alternative.
+// Built through the builder API: the macro unwraps every build(), so it
+// cannot reach the error for a tuple struct without fields.
 #[test]
 fn test_fieldless_tuple_struct() {
     let err = TupleStruct::<String>::new().name("T").build().unwrap_err();
@@ -1449,6 +1467,8 @@ fn test_fieldless_tuple_struct() {
 // inserted at all, regardless of what its rest resolves to, so this
 // path cannot be constructed through the builder API well enough to
 // reach `finalize()`, let alone overflow.
+// Built through the builder API: the macro unwraps every build(), so it
+// cannot reach the build() error for a fieldless tuple struct.
 #[test]
 fn test_fieldless_tuple_struct_self_reference_would_have_overflowed() {
     // A tuple struct whose rest is itself.
@@ -1502,6 +1522,8 @@ fn test_map_key_traits_override() {
 }
 
 // Referencing a type ID for which no type was inserted is a caller error.
+// Built through the builder API: the macro inserts a node for every type it
+// references, so it cannot leave a reference unresolved.
 #[test]
 fn test_unknown_type_id() {
     let mut builder = TypespaceBuilder::default();
@@ -1665,6 +1687,9 @@ fn make_box_id_is_called_once_per_boxed_type() {
 
 /// We check for containment cycles before checking for representation cycles,
 /// but insertion of a Box only makes an existing cycle longer.
+///
+/// Built through the builder API: the macro cannot write a cycle made only of
+/// anonymous nodes, since anonymous nodes have no names to refer to.
 #[test]
 fn test_anonymous_cycle_after_boxing_rejected() {
     let mut builder = TypespaceBuilder::default();
