@@ -1161,31 +1161,13 @@ fn test_default_json_value() {
 // constraints required of BTreeMap keys; finalize should return Err.
 #[test]
 fn test_map_key_struct_with_float() {
-    let mut builder = TypespaceBuilder::default();
+    let builder = typespace_builder!(Settings::typical(), {
+        struct Key {
+            value: f64,
+        }
 
-    let float_id = "float".to_string();
-    builder
-        .insert(float_id.clone(), Type::Float("f64".to_string()))
-        .unwrap();
-
-    let key_id = "key".to_string();
-    builder
-        .insert(
-            key_id.clone(),
-            Struct::new()
-                .name("Key")
-                .properties(vec![StructProperty::new("value", float_id)])
-                .build()
-                .unwrap(),
-        )
-        .unwrap();
-
-    let value_id = "value".to_string();
-    builder.insert(value_id.clone(), Type::String).unwrap();
-
-    builder
-        .insert("map".to_string(), Type::Map(key_id, value_id))
-        .unwrap();
+        type Lookup = Map<Key, String>;
+    });
 
     let Err(Error::TraitConflicts { conflicts }) = builder.finalize(no_cycles) else {
         panic!("expected finalize to fail with trait conflicts");
@@ -1195,11 +1177,11 @@ fn test_map_key_struct_with_float() {
     // can satisfy the partial comparisons but not Eq and Ord.
     assert_eq!(conflicts.len(), 2);
     for conflict in &conflicts {
-        assert_eq!(conflict.offender, "float");
+        assert_eq!(conflict.offender, "f64");
         assert!(matches!(
             &conflict.origin,
             RequirementOrigin::ContainerParameter { container, relation }
-                if container == "map" && matches!(relation, Relation::Key)
+                if container == "Map<Key, String>" && matches!(relation, Relation::Key)
         ));
         assert!(matches!(
             &conflict.reason,
@@ -1211,9 +1193,9 @@ fn test_map_key_struct_with_float() {
 
     assert_eq!(
         conflicts[0].to_string(),
-        "type `f64` (id `float`) cannot implement the required trait `Eq`\n    \
-         required because `key` passes the requirement to its field `value`\n    \
-         required because the container `map` requires `Eq` of its key type"
+        "type `f64` (id `f64`) cannot implement the required trait `Eq`\n    \
+         required because `Key` passes the requirement to its field `value`\n    \
+         required because the container `Map<Key, String>` requires `Eq` of its key type"
     );
 }
 
@@ -1540,62 +1522,34 @@ fn test_unknown_type_id() {
 // Test a some simple cyclic types.
 #[test]
 fn test_cycles() {
-    let mut builder = TypespaceBuilder::new(
+    let builder = typespace_builder!(
         Settings::minimal()
             .with_required_trait(TypespaceTrait::Serialize)
             .with_required_trait(TypespaceTrait::Deserialize),
+        {
+            struct A {
+                a: Optional<A>,
+            }
+
+            struct B {
+                c: Optional<C>,
+            }
+
+            struct C {
+                b: Optional<B>,
+            }
+        }
     );
 
     let mut id = 0;
 
     let mut next = || {
         id += 1;
-        id
+        format!("box{id}")
     };
 
-    let struct_a_id = next();
-    builder
-        .insert(
-            struct_a_id,
-            Struct::new()
-                .name("A")
-                .properties(vec![
-                    StructProperty::new("a", struct_a_id).with_state(StructPropertyState::Optional),
-                ])
-                .build()
-                .unwrap(),
-        )
-        .unwrap();
-
-    let b_id = next();
-    let c_id = next();
-    builder
-        .insert(
-            b_id,
-            Struct::new()
-                .name("B")
-                .properties(vec![
-                    StructProperty::new("c", c_id).with_state(StructPropertyState::Optional),
-                ])
-                .build()
-                .unwrap(),
-        )
-        .unwrap();
-    builder
-        .insert(
-            c_id,
-            Struct::new()
-                .name("C")
-                .properties(vec![
-                    StructProperty::new("b", b_id).with_state(StructPropertyState::Optional),
-                ])
-                .build()
-                .unwrap(),
-        )
-        .unwrap();
-
     let ts = builder
-        .finalize(|_: &i32| next())
+        .finalize(|_: &String| next())
         .expect("finalize typespace");
 
     #[check_and_include("tests/output/test_cycles.rs", common::codespace(&ts).into_stream())]
@@ -1918,34 +1872,16 @@ fn test_invalid_derive() {
 // float, and the reported chain names every hop.
 #[test]
 fn test_set_element_float_path() {
-    let mut builder =
-        TypespaceBuilder::new(Settings::minimal().with_set_type(ContainerType::btree_set()));
+    let builder = typespace_builder!(
+        Settings::minimal().with_set_type(ContainerType::btree_set()),
+        {
+            struct Sample {
+                values: Vec<f64>,
+            }
 
-    let float_id = "float".to_string();
-    builder
-        .insert(float_id.clone(), Type::Float("f64".to_string()))
-        .unwrap();
-
-    let vec_id = "vec".to_string();
-    builder
-        .insert(vec_id.clone(), Type::Vec(float_id.clone()))
-        .unwrap();
-
-    let sample_id = "Sample".to_string();
-    builder
-        .insert(
-            sample_id.clone(),
-            Struct::new()
-                .name("Sample")
-                .properties(vec![StructProperty::new("values", vec_id.clone())])
-                .build()
-                .unwrap(),
-        )
-        .unwrap();
-
-    builder
-        .insert("set".to_string(), Type::Set(sample_id.clone()))
-        .unwrap();
+            type Samples = Set<Sample>;
+        }
+    );
 
     let Err(Error::TraitConflicts { conflicts }) = builder.finalize(no_cycles) else {
         panic!("expected finalize to fail with trait conflicts");
@@ -1956,10 +1892,10 @@ fn test_set_element_float_path() {
     assert!(matches!(conflicts[1].required, TypespaceTrait::Ord));
     assert_eq!(
         conflicts[0].to_string(),
-        "type `f64` (id `float`) cannot implement the required trait `Eq`\n    \
-         required because `vec` passes the requirement to its element type\n    \
+        "type `f64` (id `f64`) cannot implement the required trait `Eq`\n    \
+         required because `Vec<f64>` passes the requirement to its element type\n    \
          required because `Sample` passes the requirement to its field `values`\n    \
-         required because the container `set` requires `Eq` of its element \
+         required because the container `Set<Sample>` requires `Eq` of its element \
          type"
     );
 }
@@ -1972,42 +1908,22 @@ fn test_set_element_float_path() {
 fn test_native_map_key() {
     // chrono::NaiveDate does implement Ord and friends, but this consumer
     // neglected to declare them.
-    let undeclared = [
-        TypespaceTrait::Clone,
-        TypespaceTrait::Debug,
-        TypespaceTrait::Serialize,
-        TypespaceTrait::Deserialize,
-        TypespaceTrait::Display,
-        TypespaceTrait::FromStr,
-    ]
-    .into_iter()
-    .collect::<TypespaceTraitSet>();
+    let builder = typespace_builder!(Settings::typical(), {
+        native chrono::NaiveDate: Clone + Debug + Serialize + Deserialize + Display + FromStr;
 
-    let mut builder = TypespaceBuilder::default();
-    builder
-        .insert(
-            "date".to_string(),
-            Type::Native(Native::new("chrono::NaiveDate", undeclared, Vec::new())),
-        )
-        .unwrap();
-    builder.insert("value".to_string(), Type::String).unwrap();
-    builder
-        .insert(
-            "map".to_string(),
-            Type::Map("date".to_string(), "value".to_string()),
-        )
-        .unwrap();
+        type Dates = Map<chrono::NaiveDate, String>;
+    });
 
     let Err(Error::TraitConflicts { conflicts }) = builder.finalize(no_cycles) else {
         panic!("expected finalize to fail with trait conflicts");
     };
     assert_eq!(conflicts.len(), 4);
     for conflict in &conflicts {
-        assert_eq!(conflict.offender, "date");
+        assert_eq!(conflict.offender, "chrono::NaiveDate");
         assert!(matches!(
             &conflict.origin,
             RequirementOrigin::ContainerParameter { container, relation }
-                if container == "map" && matches!(relation, Relation::Key)
+                if container == "Map<chrono::NaiveDate, String>" && matches!(relation, Relation::Key)
         ));
         assert!(matches!(
             &conflict.reason,
@@ -2017,42 +1933,19 @@ fn test_native_map_key() {
     }
     assert_eq!(
         conflicts[0].to_string(),
-        "native type `chrono::NaiveDate` (id `date`) does not declare the \
+        "native type `chrono::NaiveDate` (id `chrono::NaiveDate`) does not declare the \
          required trait `Eq`\n    \
-         required because the container `map` requires `Eq` of its key \
+         required because the container `Map<chrono::NaiveDate, String>` requires `Eq` of its key \
          type"
     );
 
     // Declaring the comparison impls fixes the conflict.
-    let declared = [
-        TypespaceTrait::Clone,
-        TypespaceTrait::Debug,
-        TypespaceTrait::Serialize,
-        TypespaceTrait::Deserialize,
-        TypespaceTrait::Display,
-        TypespaceTrait::FromStr,
-        TypespaceTrait::Eq,
-        TypespaceTrait::PartialEq,
-        TypespaceTrait::Ord,
-        TypespaceTrait::PartialOrd,
-    ]
-    .into_iter()
-    .collect::<TypespaceTraitSet>();
+    let builder = typespace_builder!(Settings::typical(), {
+        native chrono::NaiveDate: Clone + Debug + Serialize + Deserialize + Display + FromStr
+            + Eq + PartialEq + Ord + PartialOrd;
 
-    let mut builder = TypespaceBuilder::default();
-    builder
-        .insert(
-            "date".to_string(),
-            Type::Native(Native::new("chrono::NaiveDate", declared, Vec::new())),
-        )
-        .unwrap();
-    builder.insert("value".to_string(), Type::String).unwrap();
-    builder
-        .insert(
-            "map".to_string(),
-            Type::Map("date".to_string(), "value".to_string()),
-        )
-        .unwrap();
+        type Dates = Map<chrono::NaiveDate, String>;
+    });
 
     builder.finalize(no_cycles).expect("finalize passes");
 }
