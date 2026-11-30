@@ -5,10 +5,9 @@
 mod common;
 
 use quote::quote;
-use typespace::build::StructPropertyState;
 use typespace::settings;
 use typespace::{
-    TypespaceBuilder, TypespaceTrait,
+    TypespaceTrait,
     build::{
         Enum, EnumTagType, EnumVariant, NewtypeStruct, Struct, StructProperty, TupleStruct, Type,
         TypeAlias, UnitStruct, VariantDetails,
@@ -480,24 +479,12 @@ fn has_impl_answers_for_unit_and_tuple_structs() {
 // legal graph where the has_impl walk revisits an id: every cycle
 // holds a named type, but here the only named type is the alias, which
 // forwards rather than answering. The walk must answer a conservative
-// false instead of recursing forever. Built raw: the macro's
-// name-as-id grammar cannot name a Box, so the graph cannot be
-// written with it.
+// false instead of recursing forever.
 #[test]
 fn has_impl_survives_an_alias_cycle_through_a_box() {
-    let mut builder = TypespaceBuilder::new(Settings::minimal());
-    builder
-        .insert(
-            "A".to_string(),
-            TypeAlias::new("boxed".to_string())
-                .name("A")
-                .build()
-                .unwrap(),
-        )
-        .unwrap();
-    builder
-        .insert("boxed".to_string(), Type::Box("A".to_string()))
-        .unwrap();
+    let builder = typespace_builder!(Settings::minimal(), {
+        type A = Box<A>;
+    });
     let ts = builder.finalize(no_cycles).unwrap();
 
     let a = ts.get_type(&"A".to_string());
@@ -882,43 +869,17 @@ fn extra_derives_and_attrs_get_accessors_reflect_the_claim() {
 #[test]
 fn builder_ident_tracks_what_rendering_emits() {
     let build = |settings: Settings| {
-        let mut builder = TypespaceBuilder::new(settings);
+        let builder = typespace_builder!(settings, {
+            struct MyStruct {
+                name: String,
+            }
 
-        let str_id = "str".to_string();
-        builder.insert(str_id.clone(), Type::String).unwrap();
+            struct MyNewtype(String);
 
-        builder
-            .insert(
-                "MyStruct".to_string(),
-                Struct::new()
-                    .name("MyStruct")
-                    .properties(vec![StructProperty::new("name", str_id.clone())])
-                    .build()
-                    .unwrap(),
-            )
-            .unwrap();
-
-        builder
-            .insert(
-                "MyNewtype".to_string(),
-                NewtypeStruct::new(str_id.clone())
-                    .name("MyNewtype")
-                    .build()
-                    .unwrap(),
-            )
-            .unwrap();
-
-        builder
-            .insert(
-                "MyEnum".to_string(),
-                Enum::new()
-                    .name("MyEnum")
-                    .tag_type(EnumTagType::External)
-                    .variants(vec![EnumVariant::new("Nothing", VariantDetails::Unit)])
-                    .build()
-                    .unwrap(),
-            )
-            .unwrap();
+            enum MyEnum {
+                Nothing,
+            }
+        });
 
         builder.finalize(no_cycles).unwrap()
     };
@@ -958,7 +919,7 @@ fn builder_ident_tracks_what_rendering_emits() {
     assert!(is_rendered(&ts, "MyStruct"));
 
     // Only a struct gets a builder.
-    for name in ["MyNewtype", "MyEnum", "str"] {
+    for name in ["MyNewtype", "MyEnum", "String"] {
         let id = name.to_string();
         assert!(
             ts.get_type(&id).builder_ident(None).is_none(),
@@ -969,7 +930,7 @@ fn builder_ident_tracks_what_rendering_emits() {
 
     // With the setting off, nothing does.
     let ts = build(Settings::minimal());
-    for name in ["MyStruct", "MyNewtype", "MyEnum", "str"] {
+    for name in ["MyStruct", "MyNewtype", "MyEnum", "String"] {
         let id = name.to_string();
         assert!(
             ts.get_type(&id).builder_ident(None).is_none(),
@@ -984,26 +945,16 @@ fn builder_ident_tracks_what_rendering_emits() {
 #[test]
 fn details_follows_the_configured_json_serde_path() {
     fn build(settings: Settings) -> typespace::Typespace<String> {
-        let mut builder = typespace::TypespaceBuilder::new(settings);
-        builder.insert("never".to_string(), Type::Never).unwrap();
-        builder
-            .insert(
-                "holder".to_string(),
-                Struct::new()
-                    .name("Holder")
-                    .properties(vec![
-                        StructProperty::new("gone", "never".to_string())
-                            .with_state(StructPropertyState::Optional),
-                    ])
-                    .build()
-                    .unwrap(),
-            )
-            .unwrap();
+        let builder = typespace_builder!(settings, {
+            struct Holder {
+                gone: Optional<!>,
+            }
+        });
         builder.finalize(no_cycles).unwrap()
     }
 
     let canonical = build(Settings::minimal());
-    let view::TypeDetails::Builtin(name) = canonical.get_type(&"never".to_string()).details()
+    let view::TypeDetails::Builtin(name) = canonical.get_type(&"Never".to_string()).details()
     else {
         panic!("expected a builtin");
     };
@@ -1013,7 +964,7 @@ fn details_follows_the_configured_json_serde_path() {
         Settings::minimal()
             .with_crate_path(settings::GeneratedCrate::JsonSerde, "::my_sdk::json_serde"),
     );
-    let view::TypeDetails::Builtin(name) = remapped.get_type(&"never".to_string()).details() else {
+    let view::TypeDetails::Builtin(name) = remapped.get_type(&"Never".to_string()).details() else {
         panic!("expected a builtin");
     };
     assert_eq!(name, "::my_sdk::json_serde::Never");
@@ -1023,24 +974,14 @@ fn details_follows_the_configured_json_serde_path() {
 /// `Absent` is only how an optional struct property of that type renders.
 #[test]
 fn details_and_ident_agree_for_never() {
-    let mut builder = typespace::TypespaceBuilder::new(Settings::minimal());
-    builder.insert("never".to_string(), Type::Never).unwrap();
-    builder
-        .insert(
-            "holder".to_string(),
-            Struct::new()
-                .name("Holder")
-                .properties(vec![
-                    StructProperty::new("gone", "never".to_string())
-                        .with_state(StructPropertyState::Optional),
-                ])
-                .build()
-                .unwrap(),
-        )
-        .unwrap();
+    let builder = typespace_builder!(Settings::minimal(), {
+        struct Holder {
+            gone: Optional<!>,
+        }
+    });
     let ts = builder.finalize(no_cycles).unwrap();
 
-    let never_ti = ts.get_type(&"never".to_string());
+    let never_ti = ts.get_type(&"Never".to_string());
     let view::TypeDetails::Builtin(name) = never_ti.details() else {
         panic!("expected a builtin");
     };
