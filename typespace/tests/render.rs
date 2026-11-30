@@ -4517,29 +4517,13 @@ fn native_default_value_requires_deserialize() {
 fn test_default_value_newtype_constraints() {
     use serde_json::json;
 
-    // Finalize a struct with one property, a newtype over `inner` with the
-    // given constraints, where the property's default value is `default`.
+    // Finalize `builder`, which declares the constrained newtype
+    // `Constrained`, with a struct of one property of that type whose
+    // default value is `default`.
     fn finalize(
-        inner: Type<String>,
-        constraints: NewtypeConstraints,
+        mut builder: TypespaceBuilder<String>,
         default: serde_json::Value,
     ) -> Result<(), Error<String>> {
-        let mut builder = TypespaceBuilder::new(Settings::minimal());
-        builder.insert("string".to_string(), Type::String).unwrap();
-        builder
-            .insert("number".to_string(), Type::Float("f64".to_string()))
-            .unwrap();
-        builder.insert("inner".to_string(), inner).unwrap();
-        builder
-            .insert(
-                "Constrained".to_string(),
-                Type::NewtypeStruct(
-                    NewtypeStruct::new("inner".to_string())
-                        .name("Constrained")
-                        .constraints(constraints),
-                ),
-            )
-            .unwrap();
         builder
             .insert(
                 "Holder".to_string(),
@@ -4556,26 +4540,32 @@ fn test_default_value_newtype_constraints() {
         builder.finalize(no_cycles).map(|_| ())
     }
 
-    let string = |min, max, patterns: &[&str]| NewtypeConstraints::String {
-        min,
-        max,
-        patterns: patterns.iter().map(|p| p.to_string()).collect(),
-    };
-    let list = |values: &[serde_json::Value]| values.iter().cloned().map(JsonValue).collect();
-
-    // (inner type, constraints, defaults that satisfy them, defaults that
-    // violate them, one per bound)
-    let cases = [
+    // (the constrained newtype, defaults that satisfy its constraints,
+    // defaults that violate them, one per bound)
+    type Case = (
+        fn() -> TypespaceBuilder<String>,
+        Vec<serde_json::Value>,
+        Vec<serde_json::Value>,
+    );
+    let cases: Vec<Case> = vec![
         (
-            Type::String,
-            string(None, None, &["^[0-9]+$"]),
+            || {
+                typespace_builder!(Settings::minimal(), {
+                    #[pattern = "^[0-9]+$"]
+                    struct Constrained(String);
+                })
+            },
             vec![json!("123")],
             vec![json!("xyz")],
         ),
         // The limit counts characters, not bytes.
         (
-            Type::String,
-            string(Some(2), Some(2), &[]),
+            || {
+                typespace_builder!(Settings::minimal(), {
+                    #[min_length = 2, max_length = 2]
+                    struct Constrained(String);
+                })
+            },
             vec![json!("ok"), json!("\u{e9}\u{e9}")],
             vec![json!("o"), json!("too")],
         ),
@@ -4584,125 +4574,151 @@ fn test_default_value_newtype_constraints() {
         // inner walk refuses the string form it cannot parse: no default
         // fits.
         (
-            Type::Integer("u32".to_string()),
-            string(None, None, &["^[0-9]+$"]),
+            || {
+                typespace_builder!(Settings::minimal(), {
+                    #[pattern = "^[0-9]+$"]
+                    struct Constrained(u32);
+                })
+            },
             vec![],
             vec![json!(5), json!("5")],
         ),
         (
-            Type::String,
-            NewtypeConstraints::AllowList(list(&[json!("a"), json!("b")])),
+            || {
+                typespace_builder!(Settings::minimal(), {
+                    #[allow = ["a", "b"]]
+                    struct Constrained(String);
+                })
+            },
             vec![json!("a")],
             vec![json!("c")],
         ),
         (
-            Type::String,
-            NewtypeConstraints::DenyList(list(&[json!("x")])),
+            || {
+                typespace_builder!(Settings::minimal(), {
+                    #[deny = ["x"]]
+                    struct Constrained(String);
+                })
+            },
             vec![json!("y")],
             vec![json!("x")],
         ),
         // A listed number matches by value, not by JSON form, and an integer
         // matches exactly even past f64's precision.
         (
-            Type::Float("f64".to_string()),
-            NewtypeConstraints::DenyList(list(&[json!(1.0)])),
+            || {
+                typespace_builder!(Settings::minimal(), {
+                    #[deny = [1.0]]
+                    struct Constrained(f64);
+                })
+            },
             vec![json!(2)],
             vec![json!(1)],
         ),
         (
-            Type::Integer("u64".to_string()),
-            NewtypeConstraints::AllowList(list(&[json!(9007199254740993u64)])),
+            || {
+                typespace_builder!(Settings::minimal(), {
+                    #[allow = [9007199254740993]]
+                    struct Constrained(u64);
+                })
+            },
             vec![json!(9007199254740993u64)],
             vec![json!(9007199254740992u64)],
         ),
         (
-            Type::Vec("number".to_string()),
-            NewtypeConstraints::AllowList(list(&[json!([1.0])])),
+            || {
+                typespace_builder!(Settings::minimal(), {
+                    #[allow = [[1.0]]]
+                    struct Constrained(Vec<f64>);
+                })
+            },
             vec![json!([1])],
             vec![json!([2])],
         ),
         (
-            Type::Integer("u32".to_string()),
-            NewtypeConstraints::Integer {
-                min: Some(2),
-                max: Some(10),
-                multiple_of: Some(2),
+            || {
+                typespace_builder!(Settings::minimal(), {
+                    #[minimum = 2, maximum = 10, multiple_of = 2]
+                    struct Constrained(u32);
+                })
             },
             vec![json!(2), json!(10)],
             vec![json!(0), json!(12), json!(3)],
         ),
         // A JSON schema constraint validates the default as written.
         (
-            Type::Integer("u32".to_string()),
-            NewtypeConstraints::JsonSchema(JsonValue(json!({
-                "type": "integer",
-                "multipleOf": 2,
-            }))),
+            || {
+                typespace_builder!(Settings::minimal(), {
+                    #[schema = { "type": "integer", multipleOf: 2 }]
+                    struct Constrained(u32);
+                })
+            },
             vec![json!(2), json!(4)],
             vec![json!(3)],
         ),
         (
-            Type::Float("f64".to_string()),
-            NewtypeConstraints::Float {
-                min: Some(FloatConstraint::Exclusive(0.0)),
-                max: Some(FloatConstraint::Inclusive(1.0)),
-                multiple_of: Some(0.1),
+            || {
+                typespace_builder!(Settings::minimal(), {
+                    #[exclusive_minimum = 0.0, maximum = 1.0, multiple_of = 0.1]
+                    struct Constrained(f64);
+                })
             },
             vec![json!(0.3), json!(1.0)],
             vec![json!(0.0), json!(1.1), json!(0.35)],
         ),
         (
-            Type::Float("f64".to_string()),
-            NewtypeConstraints::Float {
-                min: None,
-                max: Some(FloatConstraint::Exclusive(1.0)),
-                multiple_of: None,
+            || {
+                typespace_builder!(Settings::minimal(), {
+                    #[exclusive_maximum = 1.0]
+                    struct Constrained(f64);
+                })
             },
             vec![json!(0.5)],
             vec![json!(1.0)],
         ),
         (
-            Type::Float("f32".to_string()),
-            NewtypeConstraints::Float {
-                min: None,
-                max: None,
-                multiple_of: Some(0.1),
+            || {
+                typespace_builder!(Settings::minimal(), {
+                    #[multiple_of = 0.1]
+                    struct Constrained(f32);
+                })
             },
             vec![json!(0.3)],
             vec![json!(0.35)],
         ),
         // An f32 bound compares in f32, where 0.99999999 rounds to 1.0.
         (
-            Type::Float("f32".to_string()),
-            NewtypeConstraints::Float {
-                min: Some(FloatConstraint::Inclusive(0.1)),
-                max: Some(FloatConstraint::Exclusive(1.0)),
-                multiple_of: None,
+            || {
+                typespace_builder!(Settings::minimal(), {
+                    #[minimum = 0.1, exclusive_maximum = 1.0]
+                    struct Constrained(f32);
+                })
             },
             vec![json!(0.5), json!(0.09999999999)],
             vec![json!(0.99999999)],
         ),
         (
-            Type::Vec("string".to_string()),
-            NewtypeConstraints::Array {
-                min: Some(1),
-                max: Some(2),
+            || {
+                typespace_builder!(Settings::minimal(), {
+                    #[min_items = 1, max_items = 2]
+                    struct Constrained(Vec<String>);
+                })
             },
             vec![json!(["a"]), json!(["a", "b"])],
             vec![json!([]), json!(["a", "b", "c"])],
         ),
     ];
-    for (inner, constraints, satisfying, violating) in cases {
+    for (index, (constrained, satisfying, violating)) in cases.into_iter().enumerate() {
         for value in satisfying {
-            finalize(inner.clone(), constraints.clone(), value.clone())
-                .unwrap_or_else(|e| panic!("{value} satisfies {constraints:?}: {e}"));
+            finalize(constrained(), value.clone())
+                .unwrap_or_else(|e| panic!("case {index}: {value} satisfies the constraint: {e}"));
         }
         for value in violating {
-            let err = finalize(inner.clone(), constraints.clone(), value.clone())
-                .expect_err(&format!("{value} violates {constraints:?}"));
+            let err = finalize(constrained(), value.clone())
+                .expect_err(&format!("case {index}: {value} violates the constraint"));
             assert!(
                 matches!(&err, Error::InvalidDefault { value: got, .. } if *got == value),
-                "{constraints:?}: {err}"
+                "case {index}: {err}"
             );
         }
     }
@@ -4712,76 +4728,55 @@ fn test_default_value_newtype_constraints() {
 /// whole-type default on the newtype itself.
 #[test]
 fn test_default_value_nested_newtype_constraints() {
-    let pattern = || NewtypeConstraints::String {
-        min: None,
-        max: None,
-        patterns: vec!["^[0-9]+$".to_string()],
-    };
-
     // `Holder.value` is an unconstrained newtype over a constrained one.
-    let through_outer = |default: &str| {
-        let mut builder = TypespaceBuilder::new(Settings::minimal());
-        builder.insert("string".to_string(), Type::String).unwrap();
-        builder
-            .insert(
-                "Inner".to_string(),
-                Type::NewtypeStruct(
-                    NewtypeStruct::new("string".to_string())
-                        .name("Inner")
-                        .constraints(pattern()),
-                ),
-            )
-            .unwrap();
-        builder
-            .insert(
-                "Outer".to_string(),
-                Type::NewtypeStruct(NewtypeStruct::new("Inner".to_string()).name("Outer")),
-            )
-            .unwrap();
-        builder
-            .insert(
-                "Holder".to_string(),
-                Struct::new()
-                    .name("Holder")
-                    .properties(vec![
-                        StructProperty::new("value", "Outer".to_string()).with_state(
-                            StructPropertyState::DefaultValue(JsonValue(serde_json::json!(
-                                default
-                            ))),
-                        ),
-                    ])
-                    .build()
-                    .unwrap(),
-            )
-            .unwrap();
-        builder.finalize(no_cycles).map(|_| ())
-    };
-    through_outer("123").expect("\"123\" matches Inner's pattern");
-    let err = through_outer("xyz").expect_err("\"xyz\" violates Inner's pattern");
+    typespace_builder!(Settings::minimal(), {
+        #[pattern = "^[0-9]+$"]
+        struct Inner(String);
+
+        struct Outer(Inner);
+
+        struct Holder {
+            #[default = "123"]
+            value: Outer,
+        }
+    })
+    .finalize(no_cycles)
+    .expect("\"123\" matches Inner's pattern");
+    let err = typespace_builder!(Settings::minimal(), {
+        #[pattern = "^[0-9]+$"]
+        struct Inner(String);
+
+        struct Outer(Inner);
+
+        struct Holder {
+            #[default = "xyz"]
+            value: Outer,
+        }
+    })
+    .finalize(no_cycles)
+    .map(|_| ())
+    .expect_err("\"xyz\" violates Inner's pattern");
     assert!(
         matches!(&err, Error::InvalidDefault { id, .. } if id == "Inner"),
         "{err}"
     );
 
     // The newtype's own default value.
-    let whole_type = |default: &str| {
-        let mut builder = TypespaceBuilder::new(Settings::minimal());
-        builder.insert("string".to_string(), Type::String).unwrap();
-        builder
-            .insert(
-                "Code".to_string(),
-                Type::NewtypeStruct(
-                    NewtypeStruct::new("string".to_string())
-                        .name("Code")
-                        .constraints(pattern())
-                        .default(serde_json::json!(default)),
-                ),
-            )
-            .unwrap();
-        builder.finalize(no_cycles).map(|_| ())
-    };
-    whole_type("123").expect("\"123\" matches the pattern");
-    let err = whole_type("xyz").expect_err("\"xyz\" violates the pattern");
+    typespace_builder!(Settings::minimal(), {
+        #[pattern = "^[0-9]+$"]
+        #[default = "123"]
+        struct Code(String);
+    })
+    .finalize(no_cycles)
+    .expect("\"123\" matches the pattern");
+    let err = typespace_builder!(Settings::minimal(), {
+        #[pattern = "^[0-9]+$"]
+        #[default = "xyz"]
+        struct Code(String);
+    })
+    .finalize(no_cycles)
+    .map(|_| ())
+    .expect_err("\"xyz\" violates the pattern");
     assert!(matches!(&err, Error::InvalidDefault { .. }), "{err}");
 }
 
@@ -5719,24 +5714,11 @@ fn test_default_untagged_backtracks_to_a_later_variant() {
 
 #[test]
 fn test_render_constrained_newtype_string() {
-    let mut builder = TypespaceBuilder::new(Settings::maximal());
-
-    builder.insert("string".to_string(), Type::String).unwrap();
-
-    builder
-        .insert(
-            "constrained string".to_string(),
-            Type::NewtypeStruct(
-                NewtypeStruct::new("string".to_string())
-                    .name("ConstrainedString")
-                    .constraints(typespace::build::NewtypeConstraints::String {
-                        min: Some(1),
-                        max: Some(64),
-                        patterns: vec!["^a".to_string(), "k$".to_string()],
-                    }),
-            ),
-        )
-        .unwrap();
+    let builder = typespace_builder!(Settings::maximal(), {
+        #[min_length = 1, max_length = 64]
+        #[pattern = "^a", pattern = "k$"]
+        struct ConstrainedString(String);
+    });
 
     let ts = builder.finalize(no_cycles).unwrap();
     let out = common::codespace(&ts).into_stream();
@@ -5842,26 +5824,10 @@ fn string_constraint_over_string_like_native() {
 // `len()`, and the reported schema carries the length keywords.
 #[test]
 fn test_render_constrained_newtype_array() {
-    let mut builder = TypespaceBuilder::new(Settings::maximal());
-
-    builder.insert("string".to_string(), Type::String).unwrap();
-    builder
-        .insert("Vec<string>".to_string(), Type::Vec("string".to_string()))
-        .unwrap();
-
-    builder
-        .insert(
-            "tags".to_string(),
-            Type::NewtypeStruct(
-                NewtypeStruct::new("Vec<string>".to_string())
-                    .name("Tags")
-                    .constraints(NewtypeConstraints::Array {
-                        min: Some(1),
-                        max: Some(3),
-                    }),
-            ),
-        )
-        .unwrap();
+    let builder = typespace_builder!(Settings::maximal(), {
+        #[min_items = 1, max_items = 3]
+        struct Tags(Vec<String>);
+    });
 
     let ts = builder.finalize(no_cycles).unwrap();
     let out = ts.to_codespace().into_stream();
@@ -5920,115 +5886,28 @@ fn test_render_constrained_newtype_integer() {
         Settings::typical().with_required_trait(TypespaceTrait::JsonSchema),
         Settings::with_desired_trait,
     );
-    let mut builder = TypespaceBuilder::new(settings);
+    let builder = typespace_builder!(settings, {
+        #[minimum = 5, maximum = 100, multiple_of = 5]
+        struct Count(u32);
 
-    builder
-        .insert("u32".to_string(), Type::Integer("u32".to_string()))
-        .unwrap();
-    builder
-        .insert("u8".to_string(), Type::Integer("u8".to_string()))
-        .unwrap();
-    builder
-        .insert("i32".to_string(), Type::Integer("i32".to_string()))
-        .unwrap();
-    builder
-        .insert(
-            "nzu32".to_string(),
-            Type::Integer("::std::num::NonZeroU32".to_string()),
-        )
-        .unwrap();
+        #[minimum = -10, maximum = 10]
+        struct Offset(i32);
 
-    builder
-        .insert(
-            "count".to_string(),
-            Type::NewtypeStruct(
-                NewtypeStruct::new("u32".to_string())
-                    .name("Count")
-                    .constraints(NewtypeConstraints::Integer {
-                        min: Some(5),
-                        max: Some(100),
-                        multiple_of: Some(5),
-                    }),
-            ),
-        )
-        .unwrap();
+        #[multiple_of = 2]
+        struct Even(NonZeroU32);
 
-    builder
-        .insert(
-            "offset".to_string(),
-            Type::NewtypeStruct(
-                NewtypeStruct::new("i32".to_string())
-                    .name("Offset")
-                    .constraints(NewtypeConstraints::Integer {
-                        min: Some(-10),
-                        max: Some(10),
-                        multiple_of: None,
-                    }),
-            ),
-        )
-        .unwrap();
+        // A minimum of 1 is `NonZeroU32`'s own minimum, so AtLeastOne renders as
+        // an unconstrained newtype; a minimum of 2 is not.
+        #[minimum = 1]
+        struct AtLeastOne(NonZeroU32);
 
-    builder
-        .insert(
-            "even".to_string(),
-            Type::NewtypeStruct(
-                NewtypeStruct::new("nzu32".to_string())
-                    .name("Even")
-                    .constraints(NewtypeConstraints::Integer {
-                        min: None,
-                        max: None,
-                        multiple_of: Some(2),
-                    }),
-            ),
-        )
-        .unwrap();
+        #[minimum = 2]
+        struct AtLeastTwo(NonZeroU32);
 
-    // A minimum of 1 is `NonZeroU32`'s own minimum, so AtLeastOne renders as
-    // an unconstrained newtype; a minimum of 2 is not.
-    builder
-        .insert(
-            "at_least_one".to_string(),
-            Type::NewtypeStruct(
-                NewtypeStruct::new("nzu32".to_string())
-                    .name("AtLeastOne")
-                    .constraints(NewtypeConstraints::Integer {
-                        min: Some(1),
-                        max: None,
-                        multiple_of: None,
-                    }),
-            ),
-        )
-        .unwrap();
-    builder
-        .insert(
-            "at_least_two".to_string(),
-            Type::NewtypeStruct(
-                NewtypeStruct::new("nzu32".to_string())
-                    .name("AtLeastTwo")
-                    .constraints(NewtypeConstraints::Integer {
-                        min: Some(2),
-                        max: None,
-                        multiple_of: None,
-                    }),
-            ),
-        )
-        .unwrap();
-
-    // The minimum is `u8`'s own minimum.
-    builder
-        .insert(
-            "percent".to_string(),
-            Type::NewtypeStruct(
-                NewtypeStruct::new("u8".to_string())
-                    .name("Percent")
-                    .constraints(NewtypeConstraints::Integer {
-                        min: Some(0),
-                        max: Some(100),
-                        multiple_of: None,
-                    }),
-            ),
-        )
-        .unwrap();
+        // The minimum is `u8`'s own minimum.
+        #[minimum = 0, maximum = 100]
+        struct Percent(u8);
+    });
 
     let ts = builder.finalize(no_cycles).unwrap();
     let out = ts.to_codespace().into_stream();
@@ -6138,60 +6017,17 @@ fn test_render_constrained_newtype_float() {
         Settings::typical().with_required_trait(TypespaceTrait::JsonSchema),
         Settings::with_desired_trait,
     );
-    let mut builder = TypespaceBuilder::new(settings);
+    let builder = typespace_builder!(settings, {
+        #[exclusive_minimum = 0.0, exclusive_maximum = 1.0]
+        struct Ratio(f64);
 
-    builder
-        .insert("f64".to_string(), Type::Float("f64".to_string()))
-        .unwrap();
-    builder
-        .insert("f32".to_string(), Type::Float("f32".to_string()))
-        .unwrap();
+        #[minimum = -1.0, maximum = 1.0, multiple_of = 0.5]
+        struct Scale(f32);
 
-    builder
-        .insert(
-            "ratio".to_string(),
-            Type::NewtypeStruct(
-                NewtypeStruct::new("f64".to_string())
-                    .name("Ratio")
-                    .constraints(NewtypeConstraints::Float {
-                        min: Some(FloatConstraint::Exclusive(0.0)),
-                        max: Some(FloatConstraint::Exclusive(1.0)),
-                        multiple_of: None,
-                    }),
-            ),
-        )
-        .unwrap();
-
-    builder
-        .insert(
-            "scale".to_string(),
-            Type::NewtypeStruct(
-                NewtypeStruct::new("f32".to_string())
-                    .name("Scale")
-                    .constraints(NewtypeConstraints::Float {
-                        min: Some(FloatConstraint::Inclusive(-1.0)),
-                        max: Some(FloatConstraint::Inclusive(1.0)),
-                        multiple_of: Some(0.5),
-                    }),
-            ),
-        )
-        .unwrap();
-
-    // A multiple that binary floating point cannot hold exactly.
-    builder
-        .insert(
-            "tenths".to_string(),
-            Type::NewtypeStruct(
-                NewtypeStruct::new("f64".to_string())
-                    .name("Tenths")
-                    .constraints(NewtypeConstraints::Float {
-                        min: None,
-                        max: None,
-                        multiple_of: Some(0.1),
-                    }),
-            ),
-        )
-        .unwrap();
+        // A multiple that binary floating point cannot hold exactly.
+        #[multiple_of = 0.1]
+        struct Tenths(f64);
+    });
 
     let ts = builder.finalize(no_cycles).unwrap();
     let out = ts.to_codespace().into_stream();
@@ -6265,27 +6101,12 @@ fn test_render_constrained_newtype_allow_list() {
     let settings = Settings::typical()
         .with_desired_trait(TypespaceTrait::PartialEq)
         .with_desired_trait(TypespaceTrait::JsonSchema);
-    let ts = {
-        let mut builder = TypespaceBuilder::new(settings);
-
-        builder.insert("string".to_string(), Type::String).unwrap();
-
-        builder
-            .insert(
-                "constrained string".to_string(),
-                Type::NewtypeStruct(
-                    NewtypeStruct::new("string".to_string())
-                        .name("ConstrainedString")
-                        .constraints(typespace::build::NewtypeConstraints::AllowList(vec![
-                            JsonValue(serde_json::json! { "tomax" }),
-                            JsonValue(serde_json::json! { "xamot" }),
-                        ])),
-                ),
-            )
-            .unwrap();
-
-        builder.finalize(no_cycles).unwrap()
-    };
+    let ts = typespace_builder!(settings, {
+        #[allow = ["tomax", "xamot"]]
+        struct ConstrainedString(String);
+    })
+    .finalize(no_cycles)
+    .unwrap();
     let out = common::codespace(&ts).into_stream();
 
     #[check_and_include("tests/output/test_render_constrained_newtype_allow_list.rs", out)]
@@ -6321,24 +6142,10 @@ fn test_list_newtype_from_str_integer() {
         .with_required_trait(TypespaceTrait::Debug)
         .with_required_trait(TypespaceTrait::Display)
         .with_required_trait(TypespaceTrait::FromStr);
-    let mut builder = TypespaceBuilder::new(settings);
-    builder
-        .insert("i64".to_string(), Type::Integer("i64".to_string()))
-        .unwrap();
-    builder
-        .insert(
-            "block size".to_string(),
-            Type::NewtypeStruct(
-                NewtypeStruct::new("i64".to_string())
-                    .name("BlockSize")
-                    .constraints(NewtypeConstraints::AllowList(vec![
-                        JsonValue(serde_json::json!(512)),
-                        JsonValue(serde_json::json!(2048)),
-                        JsonValue(serde_json::json!(4096)),
-                    ])),
-            ),
-        )
-        .unwrap();
+    let builder = typespace_builder!(settings, {
+        #[allow = [512, 2048, 4096]]
+        struct BlockSize(i64);
+    });
     let ts = builder.finalize(no_cycles).unwrap();
     let out = common::codespace(&ts).into_stream();
 
@@ -6361,21 +6168,10 @@ fn test_list_newtype_from_str_string_deny_list() {
     let settings = Settings::minimal()
         .with_required_trait(TypespaceTrait::Debug)
         .with_required_trait(TypespaceTrait::FromStr);
-    let mut builder = TypespaceBuilder::new(settings);
-    builder.insert("string".to_string(), Type::String).unwrap();
-    builder
-        .insert(
-            "username".to_string(),
-            Type::NewtypeStruct(
-                NewtypeStruct::new("string".to_string())
-                    .name("Username")
-                    .constraints(NewtypeConstraints::DenyList(vec![
-                        JsonValue(serde_json::json!("root")),
-                        JsonValue(serde_json::json!("admin")),
-                    ])),
-            ),
-        )
-        .unwrap();
+    let builder = typespace_builder!(settings, {
+        #[deny = ["root", "admin"]]
+        struct Username(String);
+    });
     let ts = builder.finalize(no_cycles).unwrap();
     let out = common::codespace(&ts).into_stream();
 
@@ -6452,22 +6248,10 @@ fn allow_list_newtype_renders_from_str_and_display() {
     let settings = Settings::minimal()
         .with_required_trait(TypespaceTrait::Display)
         .with_required_trait(TypespaceTrait::FromStr);
-    let mut builder = TypespaceBuilder::new(settings);
-
-    builder.insert("string".to_string(), Type::String).unwrap();
-    builder
-        .insert(
-            "constrained string".to_string(),
-            Type::NewtypeStruct(
-                NewtypeStruct::new("string".to_string())
-                    .name("ConstrainedString")
-                    .constraints(NewtypeConstraints::AllowList(vec![
-                        JsonValue(serde_json::json! { "tomax" }),
-                        JsonValue(serde_json::json! { "xamot" }),
-                    ])),
-            ),
-        )
-        .unwrap();
+    let builder = typespace_builder!(settings, {
+        #[allow = ["tomax", "xamot"]]
+        struct ConstrainedString(String);
+    });
 
     let ts = builder
         .finalize(no_cycles)
@@ -6575,30 +6359,17 @@ fn test_render_constrained_newtype_json_schema() {
 // characters long.
 #[test]
 fn test_render_constrained_newtype_json_schema_string() {
-    let schema = serde_json::json! {{
-        "anyOf": [
-            { "type": "string", "pattern": "^a" },
-            { "type": "string", "maxLength": 3 },
-        ],
-    }};
-
-    let ts = {
-        let mut builder = TypespaceBuilder::new(Settings::maximal());
-
-        builder.insert("string".to_string(), Type::String).unwrap();
-        builder
-            .insert(
-                "Terse".to_string(),
-                Type::NewtypeStruct(
-                    NewtypeStruct::new("string".to_string())
-                        .name("Terse")
-                        .constraints(NewtypeConstraints::JsonSchema(JsonValue::new(schema))),
-                ),
-            )
-            .unwrap();
-
-        builder.finalize(no_cycles).unwrap()
-    };
+    let ts = typespace_builder!(Settings::maximal(), {
+        #[schema = {
+            anyOf: [
+                { "type": "string", pattern: "^a" },
+                { "type": "string", maxLength: 3 },
+            ],
+        }]
+        struct Terse(String);
+    })
+    .finalize(no_cycles)
+    .unwrap();
     let out = common::codespace(&ts).into_stream();
 
     #[check_and_include(
@@ -6630,35 +6401,17 @@ fn test_render_constrained_newtype_json_schema_string() {
 // are enforced.
 #[test]
 fn test_render_constrained_newtype_json_schema_draft() {
-    let schema = serde_json::json! {{
-        "$schema": "http://json-schema.org/draft-07/schema#",
-        "type": "array",
-        "items": [{ "type": "integer" }, { "type": "integer" }],
-        "additionalItems": false,
-    }};
-
-    let ts = {
-        let mut builder = TypespaceBuilder::new(Settings::maximal());
-
-        builder
-            .insert("i64".to_string(), Type::Integer("i64".to_string()))
-            .unwrap();
-        builder
-            .insert("vec".to_string(), Type::Vec("i64".to_string()))
-            .unwrap();
-        builder
-            .insert(
-                "Pair".to_string(),
-                Type::NewtypeStruct(
-                    NewtypeStruct::new("vec".to_string())
-                        .name("Pair")
-                        .constraints(NewtypeConstraints::JsonSchema(JsonValue::new(schema))),
-                ),
-            )
-            .unwrap();
-
-        builder.finalize(no_cycles).unwrap()
-    };
+    let ts = typespace_builder!(Settings::maximal(), {
+        #[schema = {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "array",
+            items: [{ "type": "integer" }, { "type": "integer" }],
+            additionalItems: false,
+        }]
+        struct Pair(Vec<i64>);
+    })
+    .finalize(no_cycles)
+    .unwrap();
     let out = common::codespace(&ts).into_stream();
 
     #[check_and_include(
@@ -6680,34 +6433,16 @@ fn test_render_constrained_newtype_json_schema_draft() {
 // is the evidence, and the assertion shows `additionalItems` enforced.
 #[test]
 fn json_schema_constraint_without_a_draft_validates_as_draft_07() {
-    let schema = serde_json::json! {{
-        "type": "array",
-        "items": [{ "type": "integer" }, { "type": "integer" }],
-        "additionalItems": false,
-    }};
-
-    let ts = {
-        let mut builder = TypespaceBuilder::new(Settings::maximal());
-
-        builder
-            .insert("i64".to_string(), Type::Integer("i64".to_string()))
-            .unwrap();
-        builder
-            .insert("vec".to_string(), Type::Vec("i64".to_string()))
-            .unwrap();
-        builder
-            .insert(
-                "Pair".to_string(),
-                Type::NewtypeStruct(
-                    NewtypeStruct::new("vec".to_string())
-                        .name("Pair")
-                        .constraints(NewtypeConstraints::JsonSchema(JsonValue::new(schema))),
-                ),
-            )
-            .unwrap();
-
-        builder.finalize(no_cycles).unwrap()
-    };
+    let ts = typespace_builder!(Settings::maximal(), {
+        #[schema = {
+            "type": "array",
+            items: [{ "type": "integer" }, { "type": "integer" }],
+            additionalItems: false,
+        }]
+        struct Pair(Vec<i64>);
+    })
+    .finalize(no_cycles)
+    .unwrap();
     let out = common::codespace(&ts).into_stream();
 
     #[check_and_include("tests/output/test_json_schema_constraint_without_a_draft.rs", out)]
@@ -6816,12 +6551,15 @@ fn json_schema_constraint_naming_another_draft_refuses_json_schema() {
 /// trait is withheld from the newtype and nothing else.
 #[test]
 fn json_schema_constraint_schemars_cannot_hold_withholds_desired_json_schema() {
-    let builder = schema_constrained_pair(
+    let builder = typespace_builder!(
         Settings::minimal().with_desired_trait(TypespaceTrait::JsonSchema),
-        serde_json::json! {{
-            "type": "array",
-            "prefixItems": [{ "type": "integer" }],
-        }},
+        {
+            #[schema = {
+                "type": "array",
+                prefixItems: [{ "type": "integer" }],
+            }]
+            struct Pair(Vec<i64>);
+        }
     );
     let ts = builder
         .finalize(no_cycles)
@@ -7099,53 +6837,23 @@ fn untagged_enum_with_irrefutable_payload_last_loses_from_str() {
 // typify 1's `IdOrName` / `IdOrYolo`.
 #[test]
 fn untagged_enum_with_pattern_constrained_payload_keeps_from_str() {
-    let mut builder = TypespaceBuilder::new(
+    let builder = typespace_builder!(
         Settings::minimal()
             .with_desired_trait(TypespaceTrait::Display)
             .with_desired_trait(TypespaceTrait::FromStr),
-    );
+        {
+            native ::id::Id: Display + FromStr;
 
-    builder.insert("string".to_string(), Type::String).unwrap();
-    builder
-        .insert(
-            "::id::Id".to_string(),
-            Type::Native(Native::new(
-                "::id::Id",
-                [TypespaceTrait::Display, TypespaceTrait::FromStr]
-                    .into_iter()
-                    .collect::<TypespaceTraitSet>(),
-                Vec::new(),
-            )),
-        )
-        .unwrap();
-    builder
-        .insert(
-            "Yolo".to_string(),
-            Type::NewtypeStruct(
-                NewtypeStruct::new("string".to_string())
-                    .name("Yolo")
-                    .constraints(NewtypeConstraints::String {
-                        min: None,
-                        max: None,
-                        patterns: vec![".*".to_string()],
-                    }),
-            ),
-        )
-        .unwrap();
-    builder
-        .insert(
-            "IdOrYolo".to_string(),
-            Enum::new()
-                .name("IdOrYolo")
-                .tag_type(EnumTagType::Untagged)
-                .variants([
-                    EnumVariant::new("Id", VariantDetails::Item("::id::Id".to_string())),
-                    EnumVariant::new("Yolo", VariantDetails::Item("Yolo".to_string())),
-                ])
-                .build()
-                .unwrap(),
-        )
-        .unwrap();
+            #[pattern = ".*"]
+            struct Yolo(String);
+
+            #[untagged]
+            enum IdOrYolo {
+                Id(::id::Id),
+                Yolo(Yolo),
+            }
+        }
+    );
 
     let ts = builder.finalize(no_cycles).unwrap();
     let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
@@ -7612,28 +7320,17 @@ fn array_constraints_need_a_sequence_inner_type() {
 // `\u{..}` escape names a code point.
 #[test]
 fn string_constraint_patterns_have_unicode_semantics() {
-    let mut builder = TypespaceBuilder::new(
+    let builder = typespace_builder!(
         Settings::minimal()
             .with_required_trait(TypespaceTrait::Debug)
             .with_required_trait(TypespaceTrait::Serialize)
             .with_required_trait(TypespaceTrait::Deserialize)
             .with_required_trait(TypespaceTrait::JsonSchema),
+        {
+            #[pattern = r"^\p{Letter}+\u{1F354}?$"]
+            struct Word(String);
+        }
     );
-    builder.insert("string".to_string(), Type::String).unwrap();
-    builder
-        .insert(
-            "Word".to_string(),
-            Type::NewtypeStruct(
-                NewtypeStruct::new("string".to_string())
-                    .name("Word")
-                    .constraints(NewtypeConstraints::String {
-                        min: None,
-                        max: None,
-                        patterns: vec![r"^\p{Letter}+\u{1F354}?$".to_string()],
-                    }),
-            ),
-        )
-        .unwrap();
 
     let ts = builder.finalize(no_cycles).unwrap();
     let out = common::codespace(&ts).into_stream();
@@ -8916,6 +8613,11 @@ fn test_crate_path_overrides() {
 // Deny lists reject values through a nested `not`/`enum` schema. Verify that
 // nested JSON survives structural construction through a custom serde_json
 // path, without runtime parsing.
+//
+// Built through the builder API rather than typespace_builder!: the
+// assertion compares the schema against the same `value` the list holds,
+// and that value's `u64::MAX` is past the macro's number grammar, which
+// reads an integer literal as an `i64`.
 #[test]
 fn test_render_constrained_newtype_deny_list() {
     let settings = Settings::minimal()
