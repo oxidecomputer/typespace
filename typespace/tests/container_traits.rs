@@ -5,8 +5,7 @@
 mod common;
 
 use typespace::{
-    TraitProvision, TypespaceBuilder, TypespaceTrait, TypespaceTraitSet,
-    build::Type,
+    TraitProvision, TypespaceTrait, TypespaceTraitSet,
     error::{Error, PathStep, Relation},
     no_cycles,
     settings::{ContainerType, OptionalNullable, Settings},
@@ -334,8 +333,9 @@ fn cardinality_mismatch_is_rejected_at_finalization() {
     let settings = Settings::minimal()
         .with_map_type(ContainerType::hash_map().with_obligations([hash_lookup()]));
 
-    let mut builder = TypespaceBuilder::new(settings);
-    builder.insert("string".to_string(), Type::String).unwrap();
+    let builder = typespace_builder!(settings, {
+        type Name = String;
+    });
 
     let Err(err) = builder.finalize(no_cycles) else {
         panic!("expected finalize to reject the map declaration");
@@ -421,8 +421,9 @@ fn custom_optional_cardinality_mismatch_is_rejected_at_finalization() {
             .with_obligations(Vec::<TypespaceTraitSet>::new()),
     ));
 
-    let mut builder = TypespaceBuilder::new(settings);
-    builder.insert("string".to_string(), Type::String).unwrap();
+    let builder = typespace_builder!(settings, {
+        type Name = String;
+    });
 
     let Err(err) = builder.finalize(no_cycles) else {
         panic!("expected finalize to reject the wrapper declaration");
@@ -456,8 +457,9 @@ fn a_wrapper_that_never_provides_default_is_rejected_at_finalization() {
             .with_provision(TypespaceTrait::Default, TraitProvision::Never),
     ));
 
-    let mut builder = TypespaceBuilder::new(settings);
-    builder.insert("string".to_string(), Type::String).unwrap();
+    let builder = typespace_builder!(settings, {
+        type Name = String;
+    });
 
     let Err(err) = builder.finalize(no_cycles) else {
         panic!("expected finalize to reject the wrapper declaration");
@@ -487,8 +489,9 @@ fn a_wrapper_with_conditional_default_is_rejected_at_finalization() {
             .with_provision(TypespaceTrait::Default, TraitProvision::IfParameters),
     ));
 
-    let mut builder = TypespaceBuilder::new(settings);
-    builder.insert("string".to_string(), Type::String).unwrap();
+    let builder = typespace_builder!(settings, {
+        type Name = String;
+    });
 
     let Err(err) = builder.finalize(no_cycles) else {
         panic!("expected finalize to reject the wrapper declaration");
