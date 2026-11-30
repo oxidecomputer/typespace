@@ -42,13 +42,13 @@ fn expansion() {
                     .default(
                         ::serde_json::Value::Object(
                             [
-                                ("both".to_string(), ::serde_json::Value::Null),
                                 (
                                     "name".to_string(),
                                     ::serde_json::Value::String("anon".to_string()),
                                 ),
-                                ("nul".to_string(), ::serde_json::Value::Null),
                                 ("opt".to_string(), ::serde_json::Value::Null),
+                                ("nul".to_string(), ::serde_json::Value::Null),
+                                ("both".to_string(), ::serde_json::Value::Null),
                             ]
                                 .into_iter()
                                 .collect(),
