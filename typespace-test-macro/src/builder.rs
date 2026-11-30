@@ -886,7 +886,7 @@ fn parse_json_value(input: ParseStream) -> syn::Result<JsonValue> {
         let content;
         braced!(content in input);
         let mut entries = Vec::new();
-        let mut seen = std::collections::BTreeSet::new();
+        let mut seen = BTreeSet::new();
         while !content.is_empty() {
             // Allow strings or idents for convenience.
             let key = if content.peek(LitStr) {
@@ -998,8 +998,7 @@ fn parse_json_value(input: ParseStream) -> syn::Result<JsonValue> {
 /// Walk a number literal, `neg` being the `-` already consumed. The
 /// literal must not carry a suffix: this picks the Rust type. A float is
 /// emitted as written and inferred as `f64`. An integer is re-emitted
-/// with an `i64` suffix, or `u64` when it is positive and past
-/// `i64::MAX`, because `Number::from` has an impl for every integer
+/// with a suffix, because `Number::from` has an impl for every integer
 /// width and an unsuffixed literal would be inferred as `i32`.
 fn parse_json_number(input: ParseStream, neg: Option<Token![-]>) -> syn::Result<JsonValue> {
     let suffix_error = |lit: &dyn quote::ToTokens| {
@@ -1023,25 +1022,11 @@ fn parse_json_number(input: ParseStream, neg: Option<Token![-]>) -> syn::Result<
         if !lit.suffix().is_empty() {
             return Err(suffix_error(&lit));
         }
-        let below = || syn::Error::new_spanned(&lit, "integer literal is below the i64 range");
-        let above = || syn::Error::new_spanned(&lit, "integer literal is above the u64 range");
-        let magnitude: u128 = lit
-            .base10_digits()
-            .parse()
-            .map_err(|_| if neg.is_some() { below() } else { above() })?;
-        let suffix = if neg.is_some() {
-            if magnitude > 1 << 63 {
-                return Err(below());
-            }
-            "i64"
-        } else if magnitude <= i64::MAX as u128 {
-            "i64"
-        } else if magnitude <= u64::MAX as u128 {
-            "u64"
-        } else {
-            return Err(above());
-        };
-        let lit = LitInt::new(&format!("{magnitude}{suffix}"), lit.span());
+        // A negative value is an i64 and any other a u64; between them
+        // they hold every integer a JSON number can. rustc reports a
+        // literal past either range, at this span.
+        let suffix = if neg.is_some() { "i64" } else { "u64" };
+        let lit = LitInt::new(&format!("{}{suffix}", lit.base10_digits()), lit.span());
         quote! {
             ::serde_json::Value::Number(::serde_json::Number::from(#neg #lit))
         }
@@ -2818,8 +2803,8 @@ mod tests {
             &out,
             quote! {
                 [
-                    ("z".to_string(), ::serde_json::Value::Number(::serde_json::Number::from(1i64))),
-                    ("a".to_string(), ::serde_json::Value::Number(::serde_json::Number::from(2i64)))
+                    ("z".to_string(), ::serde_json::Value::Number(::serde_json::Number::from(1u64))),
+                    ("a".to_string(), ::serde_json::Value::Number(::serde_json::Number::from(2u64)))
                 ]
             }
         ));
@@ -2838,7 +2823,7 @@ mod tests {
         ));
         assert!(contains_tokens(
             &out,
-            quote! { Number::from(9223372036854775807i64) }
+            quote! { Number::from(9223372036854775807u64) }
         ));
         assert!(contains_tokens(
             &out,
@@ -2854,18 +2839,6 @@ mod tests {
             &out,
             quote! { Number::from_f64(-1.5).unwrap() }
         ));
-    }
-
-    #[test]
-    fn json_integer_below_i64_is_a_compile_error() {
-        let out = expand_json(quote! { -9223372036854775809 });
-        assert!(out.contains("integerliteralisbelowthei64range"), "{out}");
-    }
-
-    #[test]
-    fn json_integer_above_u64_is_a_compile_error() {
-        let out = expand_json(quote! { 18446744073709551616 });
-        assert!(out.contains("integerliteralisabovetheu64range"), "{out}");
     }
 
     #[test]
