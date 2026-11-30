@@ -4513,17 +4513,36 @@ fn native_default_value_requires_deserialize() {
 /// A default on a constrained newtype has to satisfy the constraints, or
 /// finalize rejects it with `InvalidDefault`. The generated default
 /// constructs the value directly, so this is the only check it gets.
+// Built through the builder API rather than typespace_builder!: the table
+// varies the constraint as a value, and each default gets its own builder
+// because finalize consumes it.
 #[test]
 fn test_default_value_newtype_constraints() {
     use serde_json::json;
 
-    // Finalize `builder`, which declares the constrained newtype
-    // `Constrained`, with a struct of one property of that type whose
-    // default value is `default`.
+    // Finalize a struct with one property, a newtype over `inner` with the
+    // given constraints, where the property's default value is `default`.
     fn finalize(
-        mut builder: TypespaceBuilder<String>,
+        inner: Type<String>,
+        constraints: NewtypeConstraints,
         default: serde_json::Value,
     ) -> Result<(), Error<String>> {
+        let mut builder = TypespaceBuilder::new(Settings::minimal());
+        builder.insert("string".to_string(), Type::String).unwrap();
+        builder
+            .insert("number".to_string(), Type::Float("f64".to_string()))
+            .unwrap();
+        builder.insert("inner".to_string(), inner).unwrap();
+        builder
+            .insert(
+                "Constrained".to_string(),
+                Type::NewtypeStruct(
+                    NewtypeStruct::new("inner".to_string())
+                        .name("Constrained")
+                        .constraints(constraints),
+                ),
+            )
+            .unwrap();
         builder
             .insert(
                 "Holder".to_string(),
@@ -4540,32 +4559,26 @@ fn test_default_value_newtype_constraints() {
         builder.finalize(no_cycles).map(|_| ())
     }
 
-    // (the constrained newtype, defaults that satisfy its constraints,
-    // defaults that violate them, one per bound)
-    type Case = (
-        fn() -> TypespaceBuilder<String>,
-        Vec<serde_json::Value>,
-        Vec<serde_json::Value>,
-    );
-    let cases: Vec<Case> = vec![
+    let string = |min, max, patterns: &[&str]| NewtypeConstraints::String {
+        min,
+        max,
+        patterns: patterns.iter().map(|p| p.to_string()).collect(),
+    };
+    let list = |values: &[serde_json::Value]| values.iter().cloned().map(JsonValue).collect();
+
+    // (inner type, constraints, defaults that satisfy them, defaults that
+    // violate them, one per bound)
+    let cases = [
         (
-            || {
-                typespace_builder!(Settings::minimal(), {
-                    #[pattern = "^[0-9]+$"]
-                    struct Constrained(String);
-                })
-            },
+            Type::String,
+            string(None, None, &["^[0-9]+$"]),
             vec![json!("123")],
             vec![json!("xyz")],
         ),
         // The limit counts characters, not bytes.
         (
-            || {
-                typespace_builder!(Settings::minimal(), {
-                    #[min_length = 2, max_length = 2]
-                    struct Constrained(String);
-                })
-            },
+            Type::String,
+            string(Some(2), Some(2), &[]),
             vec![json!("ok"), json!("\u{e9}\u{e9}")],
             vec![json!("o"), json!("too")],
         ),
@@ -4574,151 +4587,125 @@ fn test_default_value_newtype_constraints() {
         // inner walk refuses the string form it cannot parse: no default
         // fits.
         (
-            || {
-                typespace_builder!(Settings::minimal(), {
-                    #[pattern = "^[0-9]+$"]
-                    struct Constrained(u32);
-                })
-            },
+            Type::Integer("u32".to_string()),
+            string(None, None, &["^[0-9]+$"]),
             vec![],
             vec![json!(5), json!("5")],
         ),
         (
-            || {
-                typespace_builder!(Settings::minimal(), {
-                    #[allow = ["a", "b"]]
-                    struct Constrained(String);
-                })
-            },
+            Type::String,
+            NewtypeConstraints::AllowList(list(&[json!("a"), json!("b")])),
             vec![json!("a")],
             vec![json!("c")],
         ),
         (
-            || {
-                typespace_builder!(Settings::minimal(), {
-                    #[deny = ["x"]]
-                    struct Constrained(String);
-                })
-            },
+            Type::String,
+            NewtypeConstraints::DenyList(list(&[json!("x")])),
             vec![json!("y")],
             vec![json!("x")],
         ),
         // A listed number matches by value, not by JSON form, and an integer
         // matches exactly even past f64's precision.
         (
-            || {
-                typespace_builder!(Settings::minimal(), {
-                    #[deny = [1.0]]
-                    struct Constrained(f64);
-                })
-            },
+            Type::Float("f64".to_string()),
+            NewtypeConstraints::DenyList(list(&[json!(1.0)])),
             vec![json!(2)],
             vec![json!(1)],
         ),
         (
-            || {
-                typespace_builder!(Settings::minimal(), {
-                    #[allow = [9007199254740993]]
-                    struct Constrained(u64);
-                })
-            },
+            Type::Integer("u64".to_string()),
+            NewtypeConstraints::AllowList(list(&[json!(9007199254740993u64)])),
             vec![json!(9007199254740993u64)],
             vec![json!(9007199254740992u64)],
         ),
         (
-            || {
-                typespace_builder!(Settings::minimal(), {
-                    #[allow = [[1.0]]]
-                    struct Constrained(Vec<f64>);
-                })
-            },
+            Type::Vec("number".to_string()),
+            NewtypeConstraints::AllowList(list(&[json!([1.0])])),
             vec![json!([1])],
             vec![json!([2])],
         ),
         (
-            || {
-                typespace_builder!(Settings::minimal(), {
-                    #[minimum = 2, maximum = 10, multiple_of = 2]
-                    struct Constrained(u32);
-                })
+            Type::Integer("u32".to_string()),
+            NewtypeConstraints::Integer {
+                min: Some(2),
+                max: Some(10),
+                multiple_of: Some(2),
             },
             vec![json!(2), json!(10)],
             vec![json!(0), json!(12), json!(3)],
         ),
         // A JSON schema constraint validates the default as written.
         (
-            || {
-                typespace_builder!(Settings::minimal(), {
-                    #[schema = { "type": "integer", multipleOf: 2 }]
-                    struct Constrained(u32);
-                })
-            },
+            Type::Integer("u32".to_string()),
+            NewtypeConstraints::JsonSchema(JsonValue(json!({
+                "type": "integer",
+                "multipleOf": 2,
+            }))),
             vec![json!(2), json!(4)],
             vec![json!(3)],
         ),
         (
-            || {
-                typespace_builder!(Settings::minimal(), {
-                    #[exclusive_minimum = 0.0, maximum = 1.0, multiple_of = 0.1]
-                    struct Constrained(f64);
-                })
+            Type::Float("f64".to_string()),
+            NewtypeConstraints::Float {
+                min: Some(FloatConstraint::Exclusive(0.0)),
+                max: Some(FloatConstraint::Inclusive(1.0)),
+                multiple_of: Some(0.1),
             },
             vec![json!(0.3), json!(1.0)],
             vec![json!(0.0), json!(1.1), json!(0.35)],
         ),
         (
-            || {
-                typespace_builder!(Settings::minimal(), {
-                    #[exclusive_maximum = 1.0]
-                    struct Constrained(f64);
-                })
+            Type::Float("f64".to_string()),
+            NewtypeConstraints::Float {
+                min: None,
+                max: Some(FloatConstraint::Exclusive(1.0)),
+                multiple_of: None,
             },
             vec![json!(0.5)],
             vec![json!(1.0)],
         ),
         (
-            || {
-                typespace_builder!(Settings::minimal(), {
-                    #[multiple_of = 0.1]
-                    struct Constrained(f32);
-                })
+            Type::Float("f32".to_string()),
+            NewtypeConstraints::Float {
+                min: None,
+                max: None,
+                multiple_of: Some(0.1),
             },
             vec![json!(0.3)],
             vec![json!(0.35)],
         ),
         // An f32 bound compares in f32, where 0.99999999 rounds to 1.0.
         (
-            || {
-                typespace_builder!(Settings::minimal(), {
-                    #[minimum = 0.1, exclusive_maximum = 1.0]
-                    struct Constrained(f32);
-                })
+            Type::Float("f32".to_string()),
+            NewtypeConstraints::Float {
+                min: Some(FloatConstraint::Inclusive(0.1)),
+                max: Some(FloatConstraint::Exclusive(1.0)),
+                multiple_of: None,
             },
             vec![json!(0.5), json!(0.09999999999)],
             vec![json!(0.99999999)],
         ),
         (
-            || {
-                typespace_builder!(Settings::minimal(), {
-                    #[min_items = 1, max_items = 2]
-                    struct Constrained(Vec<String>);
-                })
+            Type::Vec("string".to_string()),
+            NewtypeConstraints::Array {
+                min: Some(1),
+                max: Some(2),
             },
             vec![json!(["a"]), json!(["a", "b"])],
             vec![json!([]), json!(["a", "b", "c"])],
         ),
     ];
-    for (index, (constrained, satisfying, violating)) in cases.into_iter().enumerate() {
+    for (inner, constraints, satisfying, violating) in cases {
         for value in satisfying {
-            finalize(constrained(), value.clone())
-                .unwrap_or_else(|e| panic!("case {index}: {value} satisfies the constraint: {e}"));
+            finalize(inner.clone(), constraints.clone(), value.clone())
+                .unwrap_or_else(|e| panic!("{value} satisfies {constraints:?}: {e}"));
         }
         for value in violating {
-            let err = finalize(constrained(), value.clone())
-                .expect_err(&format!("case {index}: {value} violates the constraint"));
+            let err = finalize(inner.clone(), constraints.clone(), value.clone())
+                .expect_err(&format!("{value} violates {constraints:?}"));
             assert!(
                 matches!(&err, Error::InvalidDefault { value: got, .. } if *got == value),
-                "case {index}: {err}"
+                "{constraints:?}: {err}"
             );
         }
     }
@@ -4726,57 +4713,80 @@ fn test_default_value_newtype_constraints() {
 
 /// The check applies at every newtype the default's type reaches, and to a
 /// whole-type default on the newtype itself.
+// Built through the builder API rather than typespace_builder!: the two
+// cases differ only in the default, which the helper takes as a value.
 #[test]
 fn test_default_value_nested_newtype_constraints() {
+    let pattern = || NewtypeConstraints::String {
+        min: None,
+        max: None,
+        patterns: vec!["^[0-9]+$".to_string()],
+    };
+
     // `Holder.value` is an unconstrained newtype over a constrained one.
-    typespace_builder!(Settings::minimal(), {
-        #[pattern = "^[0-9]+$"]
-        struct Inner(String);
-
-        struct Outer(Inner);
-
-        struct Holder {
-            #[default = "123"]
-            value: Outer,
-        }
-    })
-    .finalize(no_cycles)
-    .expect("\"123\" matches Inner's pattern");
-    let err = typespace_builder!(Settings::minimal(), {
-        #[pattern = "^[0-9]+$"]
-        struct Inner(String);
-
-        struct Outer(Inner);
-
-        struct Holder {
-            #[default = "xyz"]
-            value: Outer,
-        }
-    })
-    .finalize(no_cycles)
-    .map(|_| ())
-    .expect_err("\"xyz\" violates Inner's pattern");
+    let through_outer = |default: &str| {
+        let mut builder = TypespaceBuilder::new(Settings::minimal());
+        builder.insert("string".to_string(), Type::String).unwrap();
+        builder
+            .insert(
+                "Inner".to_string(),
+                Type::NewtypeStruct(
+                    NewtypeStruct::new("string".to_string())
+                        .name("Inner")
+                        .constraints(pattern()),
+                ),
+            )
+            .unwrap();
+        builder
+            .insert(
+                "Outer".to_string(),
+                Type::NewtypeStruct(NewtypeStruct::new("Inner".to_string()).name("Outer")),
+            )
+            .unwrap();
+        builder
+            .insert(
+                "Holder".to_string(),
+                Struct::new()
+                    .name("Holder")
+                    .properties(vec![
+                        StructProperty::new("value", "Outer".to_string()).with_state(
+                            StructPropertyState::DefaultValue(JsonValue(serde_json::json!(
+                                default
+                            ))),
+                        ),
+                    ])
+                    .build()
+                    .unwrap(),
+            )
+            .unwrap();
+        builder.finalize(no_cycles).map(|_| ())
+    };
+    through_outer("123").expect("\"123\" matches Inner's pattern");
+    let err = through_outer("xyz").expect_err("\"xyz\" violates Inner's pattern");
     assert!(
         matches!(&err, Error::InvalidDefault { id, .. } if id == "Inner"),
         "{err}"
     );
 
     // The newtype's own default value.
-    typespace_builder!(Settings::minimal(), {
-        #[pattern = "^[0-9]+$"]
-        #[default = "123"]
-        struct Code(String);
-    })
-    .finalize(no_cycles)
-    .expect("\"123\" matches the pattern");
-    let err = typespace_builder!(Settings::minimal(), {
-        #[pattern = "^[0-9]+$"]
-        #[default = "xyz"]
-        struct Code(String);
-    })
-    .finalize(no_cycles)
-    .map(|_| ())
-    .expect_err("\"xyz\" violates the pattern");
+    let whole_type = |default: &str| {
+        let mut builder = TypespaceBuilder::new(Settings::minimal());
+        builder.insert("string".to_string(), Type::String).unwrap();
+        builder
+            .insert(
+                "Code".to_string(),
+                Type::NewtypeStruct(
+                    NewtypeStruct::new("string".to_string())
+                        .name("Code")
+                        .constraints(pattern())
+                        .default(serde_json::json!(default)),
+                ),
+            )
+            .unwrap();
+        builder.finalize(no_cycles).map(|_| ())
+    };
+    whole_type("123").expect("\"123\" matches the pattern");
+    let err = whole_type("xyz").expect_err("\"xyz\" violates the pattern");
     assert!(matches!(&err, Error::InvalidDefault { .. }), "{err}");
 }
 
