@@ -347,7 +347,23 @@ impl Parse for Item {
 /// is `#[tag = "t", content = "c"]`).
 struct AttrEntry {
     name: Ident,
-    value: Option<serde_json::Value>,
+    value: Option<JsonValue>,
+}
+
+/// A validated JSON-ish attribute value: `tokens` is the expression that
+/// builds the equivalent `serde_json::Value`, and `kind` records what the
+/// attributes that accept only a string or a list of strings need to check.
+struct JsonValue {
+    tokens: TokenStream,
+    kind: JsonKind,
+}
+
+/// The top-level form of a [`JsonValue`].
+enum JsonKind {
+    String(LitStr),
+    /// An array, with each element's own value.
+    Array(Vec<JsonValue>),
+    Other,
 }
 
 /// Every attribute name typespace_builder! recognizes, paired with a
@@ -462,8 +478,12 @@ fn merge_doc_attrs(entries: Vec<AttrEntry>) -> syn::Result<Vec<AttrEntry>> {
     let lines = docs
         .iter()
         .map(|entry| match &entry.value {
-            Some(serde_json::Value::String(line)) => {
-                Ok(line.strip_prefix(' ').unwrap_or(line).to_string())
+            Some(JsonValue {
+                kind: JsonKind::String(line),
+                ..
+            }) => {
+                let line = line.value();
+                Ok(line.strip_prefix(' ').unwrap_or(&line).to_string())
             }
             _ => Err(syn::Error::new_spanned(
                 &entry.name,
@@ -471,9 +491,13 @@ fn merge_doc_attrs(entries: Vec<AttrEntry>) -> syn::Result<Vec<AttrEntry>> {
             )),
         })
         .collect::<syn::Result<Vec<_>>>()?;
+    let merged = LitStr::new(&lines.join("\n"), name.span());
     rest.push(AttrEntry {
         name,
-        value: Some(serde_json::Value::String(lines.join("\n"))),
+        value: Some(JsonValue {
+            tokens: quote! { ::serde_json::Value::String(#merged.to_string()) },
+            kind: JsonKind::String(merged),
+        }),
     });
     Ok(rest)
 }
@@ -513,7 +537,10 @@ fn parse_one_attr_group(input: ParseStream) -> syn::Result<Vec<AttrEntry>> {
 /// arbitrary JSON.
 fn expect_string_value(entry: &AttrEntry) -> syn::Result<String> {
     match &entry.value {
-        Some(serde_json::Value::String(s)) => Ok(s.clone()),
+        Some(JsonValue {
+            kind: JsonKind::String(s),
+            ..
+        }) => Ok(s.value()),
         Some(_) => Err(syn::Error::new_spanned(
             &entry.name,
             format!("`#[{}]` requires a string value", entry.name),
@@ -545,10 +572,13 @@ fn expect_string_list(entry: &AttrEntry) -> syn::Result<Vec<String>> {
         )
     };
     match &entry.value {
-        Some(serde_json::Value::Array(items)) if !items.is_empty() => items
+        Some(JsonValue {
+            kind: JsonKind::Array(items),
+            ..
+        }) if !items.is_empty() => items
             .iter()
-            .map(|item| match item {
-                serde_json::Value::String(text) => Ok(text.clone()),
+            .map(|item| match &item.kind {
+                JsonKind::String(text) => Ok(text.value()),
                 _ => Err(wanted()),
             })
             .collect(),
@@ -594,9 +624,14 @@ fn claimed_description(claims: &Claims, method: &'static str) -> TokenStream {
     match claims.get("doc").copied() {
         None => TokenStream::new(),
         Some(entry) => {
-            let Some(serde_json::Value::String(description)) = &entry.value else {
+            let Some(JsonValue {
+                kind: JsonKind::String(description),
+                ..
+            }) = &entry.value
+            else {
                 panic!("merge_doc_attrs guarantees a string value for `doc`");
             };
+            let description = description.value();
             let method = format_ident!("{method}");
             quote! { .#method(#description) }
         }
@@ -615,7 +650,7 @@ fn claimed_default(claims: &Claims) -> syn::Result<TokenStream> {
                     "type-level #[default] requires a value: #[default = <json-ish>]",
                 )
             })?;
-            let tokens = value_tokens(value);
+            let tokens = &value.tokens;
             Ok(quote! { .default(#tokens) })
         }
     }
@@ -643,7 +678,7 @@ fn field_state_override(claims: &Claims, base: TokenStream) -> syn::Result<Token
         Some(entry) => match &entry.value {
             None => Ok(quote! { ::typespace::build::StructPropertyState::Default }),
             Some(value) => {
-                let tokens = value_tokens(value);
+                let tokens = &value.tokens;
                 Ok(quote! {
                     ::typespace::build::StructPropertyState::DefaultValue(
                         ::typespace::build::JsonValue::new(#tokens)
@@ -838,24 +873,39 @@ fn enum_tag_type(claims: &Claims) -> syn::Result<TokenStream> {
 // JSON-ish value grammar
 // ---------------------------------------------------------------------
 
-/// Parse the JSON-ish grammar: objects with unquoted-ident or
+/// Walk the JSON-ish grammar: objects with unquoted-ident or
 /// string-literal keys, arrays, strings, numbers (negative allowed),
 /// `true`/`false`/`null`, nested arbitrarily, trailing commas tolerated.
-fn parse_json_value(input: ParseStream) -> syn::Result<serde_json::Value> {
+///
+/// The result's `tokens` build the equivalent `serde_json::Value`, fully
+/// qualified so they do not depend on what the call site has imported.
+/// Every leaf is the user's own literal token, so a compile error in the
+/// expansion points at the source.
+fn parse_json_value(input: ParseStream) -> syn::Result<JsonValue> {
     if input.peek(syn::token::Brace) {
         let content;
         braced!(content in input);
-        let mut map = serde_json::Map::new();
+        let mut entries = Vec::new();
+        let mut seen = BTreeSet::new();
         while !content.is_empty() {
             // Allow strings or idents for convenience.
             let key = if content.peek(LitStr) {
-                content.parse::<LitStr>()?.value()
+                content.parse::<LitStr>()?
             } else {
-                content.parse::<Ident>()?.to_string()
+                let ident = content.parse::<Ident>()?;
+                LitStr::new(&ident.to_string(), ident.span())
             };
+            // A JSON object has one value per key; the map the tokens
+            // build would keep the last one and lose the rest silently.
+            if !seen.insert(key.value()) {
+                return Err(syn::Error::new_spanned(
+                    &key,
+                    format!("duplicate key `{}`", key.value()),
+                ));
+            }
             content.parse::<Token![:]>()?;
-            let value = parse_json_value(&content)?;
-            map.insert(key, value);
+            let value = parse_json_value(&content)?.tokens;
+            entries.push(quote! { (#key.to_string(), #value) });
             if content.peek(Token![,]) {
                 content.parse::<Token![,]>()?;
             } else {
@@ -865,7 +915,14 @@ fn parse_json_value(input: ParseStream) -> syn::Result<serde_json::Value> {
         if !content.is_empty() {
             return Err(content.error("expected `,` or `}`"));
         }
-        Ok(serde_json::Value::Object(map))
+        Ok(JsonValue {
+            tokens: quote! {
+                ::serde_json::Value::Object(
+                    [ #(#entries),* ].into_iter().collect()
+                )
+            },
+            kind: JsonKind::Other,
+        })
     } else if input.peek(syn::token::Bracket) {
         let content;
         bracketed!(content in input);
@@ -881,22 +938,39 @@ fn parse_json_value(input: ParseStream) -> syn::Result<serde_json::Value> {
         if !content.is_empty() {
             return Err(content.error("expected `,` or `]`"));
         }
-        Ok(serde_json::Value::Array(items))
+        let tokens = items.iter().map(|item| &item.tokens);
+        Ok(JsonValue {
+            tokens: quote! {
+                ::serde_json::Value::Array(
+                    [ #(#tokens),* ].into_iter().collect()
+                )
+            },
+            kind: JsonKind::Array(items),
+        })
     } else if input.peek(LitStr) {
-        Ok(serde_json::Value::String(input.parse::<LitStr>()?.value()))
+        let lit: LitStr = input.parse()?;
+        Ok(JsonValue {
+            tokens: quote! { ::serde_json::Value::String(#lit.to_string()) },
+            kind: JsonKind::String(lit),
+        })
     } else if input.peek(Token![-]) {
-        input.parse::<Token![-]>()?;
-        parse_json_number(input, true)
+        let neg: Token![-] = input.parse()?;
+        parse_json_number(input, Some(neg))
     } else if input.peek(LitInt) || input.peek(LitFloat) {
-        parse_json_number(input, false)
+        parse_json_number(input, None)
     } else if input.peek(syn::LitBool) {
-        Ok(serde_json::Value::Bool(
-            input.parse::<syn::LitBool>()?.value,
-        ))
+        let lit: syn::LitBool = input.parse()?;
+        Ok(JsonValue {
+            tokens: quote! { ::serde_json::Value::Bool(#lit) },
+            kind: JsonKind::Other,
+        })
     } else if input.peek(Ident) {
         let ident: Ident = input.parse()?;
         if ident == "null" {
-            Ok(serde_json::Value::Null)
+            Ok(JsonValue {
+                tokens: quote! { ::serde_json::Value::Null },
+                kind: JsonKind::Other,
+            })
         } else {
             Err(syn::Error::new_spanned(
                 ident,
@@ -921,22 +995,48 @@ fn parse_json_value(input: ParseStream) -> syn::Result<serde_json::Value> {
     }
 }
 
-fn parse_json_number(input: ParseStream, negative: bool) -> syn::Result<serde_json::Value> {
-    if input.peek(LitFloat) {
+/// Walk a number literal, `neg` being the `-` already consumed. The
+/// literal must not carry a suffix: this picks the Rust type. A float is
+/// emitted as written and inferred as `f64`. An integer is re-emitted
+/// with a suffix, because `Number::from` has an impl for every integer
+/// width and an unsuffixed literal would be inferred as `i32`.
+fn parse_json_number(input: ParseStream, neg: Option<Token![-]>) -> syn::Result<JsonValue> {
+    let suffix_error = |lit: &dyn quote::ToTokens| {
+        syn::Error::new_spanned(lit, "write the number without a suffix")
+    };
+    let tokens = if input.peek(LitFloat) {
         let lit: LitFloat = input.parse()?;
-        let value: f64 = lit.base10_parse()?;
-        let value = if negative { -value } else { value };
-        let number = serde_json::Number::from_f64(value)
-            .ok_or_else(|| syn::Error::new_spanned(lit, "invalid JSON number"))?;
-        Ok(serde_json::Value::Number(number))
+        if !lit.suffix().is_empty() {
+            return Err(suffix_error(&lit));
+        }
+        if !lit.base10_parse::<f64>()?.is_finite() {
+            return Err(syn::Error::new_spanned(lit, "invalid JSON number"));
+        }
+        quote! {
+            ::serde_json::Value::Number(
+                ::serde_json::Number::from_f64(#neg #lit).unwrap()
+            )
+        }
     } else if input.peek(LitInt) {
         let lit: LitInt = input.parse()?;
-        let value: i64 = lit.base10_parse()?;
-        let value = if negative { -value } else { value };
-        Ok(serde_json::Value::Number(value.into()))
+        if !lit.suffix().is_empty() {
+            return Err(suffix_error(&lit));
+        }
+        // A negative value is an i64 and any other a u64; between them
+        // they hold every integer a JSON number can. rustc reports a
+        // literal past either range, at this span.
+        let suffix = if neg.is_some() { "i64" } else { "u64" };
+        let lit = LitInt::new(&format!("{}{suffix}", lit.base10_digits()), lit.span());
+        quote! {
+            ::serde_json::Value::Number(::serde_json::Number::from(#neg #lit))
+        }
     } else {
-        Err(input.error("expected a number"))
-    }
+        return Err(input.error("expected a number"));
+    };
+    Ok(JsonValue {
+        tokens,
+        kind: JsonKind::Other,
+    })
 }
 
 // ---------------------------------------------------------------------
@@ -1241,7 +1341,7 @@ fn lower_struct(item: &StructItem, lowering: &mut Lowering) -> syn::Result<()> {
             let value = json.value.as_ref().ok_or_else(|| {
                 syn::Error::new_spanned(&json.name, "#[json] requires a value: #[json = <repr>]")
             })?;
-            let repr_tokens = value_tokens(value);
+            let repr_tokens = &value.tokens;
             lowering.inserts.push(quote! {
                 builder.insert(
                     #name.to_string(),
@@ -2128,54 +2228,6 @@ fn array_len_usize(expr: &Expr) -> syn::Result<usize> {
     }
 }
 
-// ---------------------------------------------------------------------
-// JSON-ish value -> tokens
-// ---------------------------------------------------------------------
-
-/// Render a parsed JSON-ish value as an expression building the
-/// equivalent `serde_json::Value`, fully qualified so it does not
-/// depend on what the call site has imported.
-fn value_tokens(value: &serde_json::Value) -> TokenStream {
-    match value {
-        serde_json::Value::Null => quote! { ::serde_json::Value::Null },
-        serde_json::Value::Bool(b) => quote! { ::serde_json::Value::Bool(#b) },
-        serde_json::Value::Number(n) => {
-            if let Some(i) = n.as_i64() {
-                quote! { ::serde_json::Value::Number(::serde_json::Number::from(#i)) }
-            } else if let Some(u) = n.as_u64() {
-                quote! { ::serde_json::Value::Number(::serde_json::Number::from(#u)) }
-            } else {
-                let f = n.as_f64().expect("serde_json::Number is int or float");
-                quote! {
-                    ::serde_json::Value::Number(
-                        ::serde_json::Number::from_f64(#f).unwrap()
-                    )
-                }
-            }
-        }
-        serde_json::Value::String(s) => quote! { ::serde_json::Value::String(#s.to_string()) },
-        serde_json::Value::Array(items) => {
-            let items = items.iter().map(value_tokens);
-            quote! {
-                ::serde_json::Value::Array(
-                    [ #(#items),* ].into_iter().collect()
-                )
-            }
-        }
-        serde_json::Value::Object(map) => {
-            let entries = map.iter().map(|(key, value)| {
-                let value = value_tokens(value);
-                quote! { (#key.to_string(), #value) }
-            });
-            quote! {
-                ::serde_json::Value::Object(
-                    [ #(#entries),* ].into_iter().collect()
-                )
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::expand;
@@ -2703,5 +2755,113 @@ mod tests {
             }
         });
         expectorate::assert_contents("tests/output/builder_nonzero_integer_kinds.rs", &out);
+    }
+
+    /// The token stream `expand` produces for a unit struct whose
+    /// `#[json = ..]` is `value`, as a string with whitespace removed.
+    fn expand_json(value: proc_macro2::TokenStream) -> String {
+        expand(quote! {
+            Settings::typical(), {
+                #[json = #value]
+                struct Marker;
+            }
+        })
+        .to_string()
+        .split_whitespace()
+        .collect()
+    }
+
+    /// Whether `haystack` (whitespace removed) contains `needle`'s tokens.
+    fn contains_tokens(haystack: &str, needle: proc_macro2::TokenStream) -> bool {
+        let needle: String = needle.to_string().split_whitespace().collect();
+        haystack.contains(&needle)
+    }
+
+    /// An identifier key and a string-literal key expand identically.
+    #[test]
+    fn json_ident_and_string_keys_match() {
+        assert_eq!(
+            expand_json(quote! { { a: 1 } }),
+            expand_json(quote! { { "a": 1 } }),
+        );
+    }
+
+    /// A trailing comma in an object or an array is dropped.
+    #[test]
+    fn json_trailing_commas() {
+        assert_eq!(
+            expand_json(quote! { { a: [1, 2,], b: 3, } }),
+            expand_json(quote! { { a: [1, 2], b: 3 } }),
+        );
+    }
+
+    /// An object keeps source order.
+    #[test]
+    fn json_object_keeps_source_order() {
+        let out = expand_json(quote! { { z: 1, a: 2 } });
+        assert!(contains_tokens(
+            &out,
+            quote! {
+                [
+                    ("z".to_string(), ::serde_json::Value::Number(::serde_json::Number::from(1u64))),
+                    ("a".to_string(), ::serde_json::Value::Number(::serde_json::Number::from(2u64)))
+                ]
+            }
+        ));
+    }
+
+    /// Integer literals pick `i64`, or `u64` past `i64::MAX`, and
+    /// `i64::MIN` is representable.
+    #[test]
+    fn json_integer_extremes() {
+        let out = expand_json(
+            quote! { [18446744073709551615, 9223372036854775807, -9223372036854775808] },
+        );
+        assert!(contains_tokens(
+            &out,
+            quote! { Number::from(18446744073709551615u64) }
+        ));
+        assert!(contains_tokens(
+            &out,
+            quote! { Number::from(9223372036854775807u64) }
+        ));
+        assert!(contains_tokens(
+            &out,
+            quote! { Number::from(-9223372036854775808i64) }
+        ));
+    }
+
+    /// A negative float re-emits the minus and the literal as written.
+    #[test]
+    fn json_negative_float() {
+        let out = expand_json(quote! { -1.5 });
+        assert!(contains_tokens(
+            &out,
+            quote! { Number::from_f64(-1.5).unwrap() }
+        ));
+    }
+
+    #[test]
+    fn json_suffixed_literal_is_a_compile_error() {
+        for value in [quote! { 5u8 }, quote! { 1.0f32 }, quote! { -5i32 }] {
+            let out = expand_json(value);
+            assert!(out.contains("writethenumberwithoutasuffix"), "{out}");
+        }
+    }
+
+    /// A key written twice is an error, whether as two identifiers, two
+    /// strings, or one of each.
+    #[test]
+    fn json_duplicate_key_is_a_compile_error() {
+        for value in [
+            quote! { { a: 1, a: 2 } },
+            quote! { { "a": 1, "a": 2 } },
+            quote! { { a: 1, "a": 2 } },
+        ] {
+            let out = expand_json(value);
+            assert!(out.contains("duplicatekey`a`"), "{out}");
+        }
+        let out = expand_json(quote! { { a: { b: 1 }, c: { b: 2 } } });
+        assert!(!out.contains("duplicatekey"), "{out}");
     }
 }

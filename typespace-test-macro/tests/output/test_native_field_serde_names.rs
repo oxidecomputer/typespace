@@ -64,7 +64,7 @@ fn expansion() {
                                 ::typespace::build::StructPropertyState::DefaultValue(
                                     ::typespace::build::JsonValue::new(
                                         ::serde_json::Value::Number(
-                                            ::serde_json::Number::from(7i64),
+                                            ::serde_json::Number::from(7u64),
                                         ),
                                     ),
                                 ),
