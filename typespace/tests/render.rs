@@ -6404,35 +6404,19 @@ fn test_allow_list_over_named_enum() {
         .with_required_trait(TypespaceTrait::PartialEq)
         .with_required_trait(TypespaceTrait::Serialize)
         .with_required_trait(TypespaceTrait::Deserialize);
-    let mut builder = TypespaceBuilder::new(settings);
-    builder
-        .insert(
-            "mode".to_string(),
-            Enum::new()
-                .name("Mode")
-                .tag_type(EnumTagType::External)
-                .variants(vec![
-                    EnumVariant::new("System", VariantDetails::Unit).with_rename("system"),
-                    EnumVariant::new("Local", VariantDetails::Unit).with_rename("local"),
-                    EnumVariant::new("Remote", VariantDetails::Unit).with_rename("remote"),
-                ])
-                .build()
-                .unwrap(),
-        )
-        .unwrap();
-    builder
-        .insert(
-            "nginx".to_string(),
-            Type::NewtypeStruct(
-                NewtypeStruct::new("mode".to_string())
-                    .name("Nginx")
-                    .constraints(NewtypeConstraints::AllowList(vec![
-                        JsonValue(serde_json::json!("system")),
-                        JsonValue(serde_json::json!("local")),
-                    ])),
-            ),
-        )
-        .unwrap();
+    let builder = typespace_builder!(settings, {
+        enum Mode {
+            #[json = "system"]
+            System,
+            #[json = "local"]
+            Local,
+            #[json = "remote"]
+            Remote,
+        }
+
+        #[allow = ["system", "local"]]
+        struct Nginx(Mode);
+    });
     let ts = builder.finalize(no_cycles).unwrap();
     let out = common::codespace(&ts).into_stream();
 
