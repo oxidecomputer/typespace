@@ -2724,7 +2724,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
             NewtypeConstraints::AllowList(values) | NewtypeConstraints::DenyList(values) => {
                 let value_output = values
                     .iter()
-                    .map(|value| typespace.generate_default(&value.0, inner, out))
+                    .map(|value| typespace.generate_default_value_for_impl(&value.0, inner, out))
                     .collect::<Vec<_>>();
 
                 let deserialize_impl = traits.remove(TypespaceTrait::Deserialize).then(|| {

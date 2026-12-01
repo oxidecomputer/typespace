@@ -6142,6 +6142,44 @@ fn test_render_constrained_newtype_allow_list() {
     }
 }
 
+// An allow list whose inner type is a named enum renders each listed value
+// as a path to a variant. The check sits in the newtype's TryFrom impl, at
+// the same level as the enum, so the path must not carry the `super::` scope
+// used inside the `defaults` module.
+#[test]
+fn test_allow_list_over_named_enum() {
+    let settings = Settings::minimal()
+        .with_required_trait(TypespaceTrait::Debug)
+        .with_required_trait(TypespaceTrait::PartialEq)
+        .with_required_trait(TypespaceTrait::Serialize)
+        .with_required_trait(TypespaceTrait::Deserialize);
+    let builder = typespace_builder!(settings, {
+        enum Mode {
+            #[json = "system"]
+            System,
+            #[json = "local"]
+            Local,
+            #[json = "remote"]
+            Remote,
+        }
+
+        #[allow = ["system", "local"]]
+        struct Nginx(Mode);
+    });
+    let ts = builder.finalize(no_cycles).unwrap();
+    let out = common::codespace(&ts).into_stream();
+
+    #[check_and_include("tests/output/test_allow_list_over_named_enum.rs", out)]
+    fn inner() {
+        use import::*;
+
+        Nginx::try_from(Mode::Local).unwrap();
+        Nginx::try_from(Mode::Remote).expect_err("not on the list");
+        serde_json::from_str::<Nginx>("\"system\"").unwrap();
+        serde_json::from_str::<Nginx>("\"remote\"").expect_err("not on the list");
+    }
+}
+
 // A list newtype's FromStr parses the inner type and then applies the
 // list through the TryFrom constructor, so a value off the list and a
 // value that is not an i64 both fail with a ConversionError. The newtype
