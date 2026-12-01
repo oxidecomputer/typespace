@@ -363,6 +363,18 @@ enum JsonKind {
     String(LitStr),
     /// An array, with each element's own value.
     Array(Vec<JsonValue>),
+    /// An integer literal as written, without a suffix, and the minus
+    /// that preceded it, if any.
+    Integer {
+        neg: Option<Token![-]>,
+        lit: LitInt,
+    },
+    /// A float literal as written, and the minus that preceded it, if
+    /// any.
+    Float {
+        neg: Option<Token![-]>,
+        lit: LitFloat,
+    },
     Other,
 }
 
@@ -389,6 +401,19 @@ const KNOWN_ATTRS: &[(&str, &str)] = &[
         "doc",
         "a struct, an enum, a type alias, a field, or an enum variant",
     ),
+    ("min_length", "a newtype struct"),
+    ("max_length", "a newtype struct"),
+    ("pattern", "a newtype struct"),
+    ("min_items", "a newtype struct"),
+    ("max_items", "a newtype struct"),
+    ("minimum", "a newtype struct"),
+    ("maximum", "a newtype struct"),
+    ("exclusive_minimum", "a newtype struct"),
+    ("exclusive_maximum", "a newtype struct"),
+    ("multiple_of", "a newtype struct"),
+    ("allow", "a newtype struct"),
+    ("deny", "a newtype struct"),
+    ("schema", "a newtype struct"),
 ];
 
 /// The attributes one context (an item, a field, a variant) has
@@ -404,28 +429,30 @@ fn claim_attrs<'a>(
     attrs: &'a [AttrEntry],
     allowed: &'static [&'static str],
 ) -> syn::Result<Claims<'a>> {
+    let (claims, _) = claim_attrs_repeating(attrs, allowed, None)?;
+    Ok(claims)
+}
+
+/// [`claim_attrs`], with the attribute `repeatable` (when `allowed`
+/// names it) permitted any number of times. Its entries are returned
+/// beside the claims, in source order, and it never appears among the
+/// claims.
+fn claim_attrs_repeating<'a>(
+    attrs: &'a [AttrEntry],
+    allowed: &'static [&'static str],
+    repeatable: Option<&'static str>,
+) -> syn::Result<(Claims<'a>, Vec<&'a AttrEntry>)> {
     let mut claimed = Claims::new();
+    let mut repeats = Vec::new();
     for attr in attrs {
         let name = attr.name.to_string();
         let Some(&key) = allowed.iter().find(|candidate| **candidate == name) else {
-            return Err(match KNOWN_ATTRS.iter().find(|(known, _)| *known == name) {
-                // `doc` is typically not what the caller wrote; they wrote
-                // `///`, which the compiler already desugared by the time this
-                // sees it, so the message names the source syntax instead of
-                // the attribute it became.
-                Some((_, home)) if name == "doc" => syn::Error::new_spanned(
-                    &attr.name,
-                    format!("a doc comment is only valid on {home}"),
-                ),
-                Some((_, home)) => syn::Error::new_spanned(
-                    &attr.name,
-                    format!("`#[{name}]` is only valid on {home}"),
-                ),
-                None => {
-                    syn::Error::new_spanned(&attr.name, format!("unknown attribute `#[{name}]`"))
-                }
-            });
+            return Err(misplaced_attr_error(&attr.name));
         };
+        if Some(key) == repeatable {
+            repeats.push(attr);
+            continue;
+        }
         if let Some(first) = claimed.insert(key, attr) {
             let mut err =
                 syn::Error::new_spanned(&attr.name, format!("duplicate `#[{name}]` attribute"));
@@ -436,7 +463,27 @@ fn claim_attrs<'a>(
             return Err(err);
         }
     }
-    Ok(claimed)
+    Ok((claimed, repeats))
+}
+
+/// The error for an attribute used where it is not valid: a
+/// [`KNOWN_ATTRS`] name is told where it *is* valid; any other name is
+/// unknown.
+fn misplaced_attr_error(name: &Ident) -> syn::Error {
+    let text = name.to_string();
+    match KNOWN_ATTRS.iter().find(|(known, _)| *known == text) {
+        // `doc` is typically not what the caller wrote; they wrote
+        // `///`, which the compiler already desugared by the time this
+        // sees it, so the message names the source syntax instead of
+        // the attribute it became.
+        Some((_, home)) if text == "doc" => {
+            syn::Error::new_spanned(name, format!("a doc comment is only valid on {home}"))
+        }
+        Some((_, home)) => {
+            syn::Error::new_spanned(name, format!("`#[{text}]` is only valid on {home}"))
+        }
+        None => syn::Error::new_spanned(name, format!("unknown attribute `#[{text}]`")),
+    }
 }
 
 /// Consume every leading `#[...]` group before an item, field, or
@@ -870,6 +917,392 @@ fn enum_tag_type(claims: &Claims) -> syn::Result<TokenStream> {
 }
 
 // ---------------------------------------------------------------------
+// Newtype constraints
+// ---------------------------------------------------------------------
+
+/// The `NewtypeConstraints` variant a group of constraint attributes
+/// lowers to. A newtype claims attributes of one kind. `Numeric` covers
+/// both `Integer` and `Float`: the literal kind of the values decides
+/// between them at lowering.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ConstraintKind {
+    String,
+    Array,
+    Numeric,
+    Allow,
+    Deny,
+    Schema,
+}
+
+impl ConstraintKind {
+    /// Every kind, in the order a mixed-kind error names them.
+    const ALL: [ConstraintKind; 6] = [
+        ConstraintKind::String,
+        ConstraintKind::Array,
+        ConstraintKind::Numeric,
+        ConstraintKind::Allow,
+        ConstraintKind::Deny,
+        ConstraintKind::Schema,
+    ];
+
+    /// The attribute names of this kind.
+    fn attrs(self) -> &'static [&'static str] {
+        match self {
+            ConstraintKind::String => &["min_length", "max_length", "pattern"],
+            ConstraintKind::Array => &["min_items", "max_items"],
+            ConstraintKind::Numeric => &[
+                "minimum",
+                "maximum",
+                "exclusive_minimum",
+                "exclusive_maximum",
+                "multiple_of",
+            ],
+            ConstraintKind::Allow => &["allow"],
+            ConstraintKind::Deny => &["deny"],
+            ConstraintKind::Schema => &["schema"],
+        }
+    }
+
+    /// How an error names this kind.
+    fn describe(self) -> &'static str {
+        match self {
+            ConstraintKind::String => "a string constraint",
+            ConstraintKind::Array => "an array constraint",
+            ConstraintKind::Numeric => "a numeric constraint",
+            ConstraintKind::Allow => "an allow list",
+            ConstraintKind::Deny => "a deny list",
+            ConstraintKind::Schema => "a JSON schema",
+        }
+    }
+
+    /// The first claimed attribute of this kind, if any. `pattern` is
+    /// repeatable, so its entries arrive in `patterns` rather than
+    /// `claims`.
+    fn first_claimed<'a>(
+        self,
+        claims: &Claims<'a>,
+        patterns: &[&'a AttrEntry],
+    ) -> Option<&'a AttrEntry> {
+        self.attrs().iter().find_map(|name| match *name {
+            "pattern" => patterns.first().copied(),
+            name => claims.get(name).copied(),
+        })
+    }
+}
+
+/// A newtype's constraint attributes, rendered as the builder's
+/// `.constraints(...)` call (or nothing, if none were claimed).
+///
+/// The claimed attribute names decide the kind; two kinds on one
+/// newtype is a contradiction, since `NewtypeStruct` holds one
+/// `NewtypeConstraints`. The macro checks only what the attributes
+/// themselves say (literal kinds, the one-kind rule, a nonempty list);
+/// whether the constraint fits the inner type, or is vacuous, is the
+/// builder's and finalize's to judge.
+fn claimed_constraints(claims: &Claims, patterns: &[&AttrEntry]) -> syn::Result<TokenStream> {
+    let present = ConstraintKind::ALL
+        .into_iter()
+        .filter_map(|kind| Some((kind, kind.first_claimed(claims, patterns)?)))
+        .collect::<Vec<_>>();
+    let (kind, entry) = match present.as_slice() {
+        [] => return Ok(TokenStream::new()),
+        [one] => *one,
+        [(first_kind, first), (second_kind, second), ..] => {
+            return Err(syn::Error::new_spanned(
+                &second.name,
+                format!(
+                    "`#[{}]` is {} and cannot be combined with `#[{}]`, {}: a \
+                     newtype holds one kind of constraint",
+                    second.name,
+                    second_kind.describe(),
+                    first.name,
+                    first_kind.describe(),
+                ),
+            ));
+        }
+    };
+    let expr = match kind {
+        ConstraintKind::String => {
+            let min = claimed_count(claims, "min_length")?;
+            let max = claimed_count(claims, "max_length")?;
+            let patterns = patterns
+                .iter()
+                .map(|entry| expect_string_value(entry))
+                .collect::<syn::Result<Vec<_>>>()?;
+            quote! {
+                ::typespace::build::NewtypeConstraints::String {
+                    min: #min,
+                    max: #max,
+                    patterns: ::std::vec![ #(#patterns.to_string()),* ],
+                }
+            }
+        }
+        ConstraintKind::Array => {
+            let min = claimed_count(claims, "min_items")?;
+            let max = claimed_count(claims, "max_items")?;
+            quote! {
+                ::typespace::build::NewtypeConstraints::Array { min: #min, max: #max }
+            }
+        }
+        ConstraintKind::Numeric => claimed_numeric_constraints(claims)?,
+        ConstraintKind::Allow | ConstraintKind::Deny => {
+            let values = expect_nonempty_list(entry)?
+                .iter()
+                .map(|value| &value.tokens)
+                .collect::<Vec<_>>();
+            let variant = match kind {
+                ConstraintKind::Allow => quote! { AllowList },
+                _ => quote! { DenyList },
+            };
+            quote! {
+                ::typespace::build::NewtypeConstraints::#variant(
+                    ::std::vec![ #(::typespace::build::JsonValue::new(#values)),* ]
+                )
+            }
+        }
+        ConstraintKind::Schema => {
+            let value = entry.value.as_ref().ok_or_else(|| {
+                syn::Error::new_spanned(
+                    &entry.name,
+                    "#[schema] requires a value: #[schema = <json-ish>]",
+                )
+            })?;
+            let tokens = &value.tokens;
+            quote! {
+                ::typespace::build::NewtypeConstraints::JsonSchema(
+                    ::typespace::build::JsonValue::new(#tokens)
+                )
+            }
+        }
+    };
+    Ok(quote! { .constraints(#expr) })
+}
+
+/// A claimed length or item count (`min_length`, `max_items`, ...),
+/// rendered as the `Option<usize>` the constraint holds: a non-negative
+/// integer literal.
+fn claimed_count(claims: &Claims, attr: &'static str) -> syn::Result<TokenStream> {
+    let Some(entry) = claims.get(attr).copied() else {
+        return Ok(quote! { ::std::option::Option::None });
+    };
+    let count = match &entry.value {
+        Some(JsonValue {
+            kind: JsonKind::Integer { neg: None, lit },
+            ..
+        }) => Some(lit),
+        _ => None,
+    };
+    match count {
+        Some(lit) => Ok(quote! { ::std::option::Option::Some(#lit) }),
+        None => Err(syn::Error::new_spanned(
+            &entry.name,
+            format!("`#[{attr}]` requires a non-negative integer literal"),
+        )),
+    }
+}
+
+/// A number literal as a numeric constraint attribute reads it: the
+/// literal kind, integer or float, is what decides between
+/// `NewtypeConstraints::Integer` and `NewtypeConstraints::Float`. The
+/// tokens are the literal as written, with its minus, so the bound
+/// takes the constraint's own type from context.
+#[derive(Debug, Clone)]
+enum NumericLiteral {
+    Integer { negative: bool, tokens: TokenStream },
+    Float(TokenStream),
+}
+
+impl NumericLiteral {
+    fn kind_name(&self) -> &'static str {
+        match self {
+            NumericLiteral::Integer { .. } => "an integer",
+            NumericLiteral::Float(_) => "a float",
+        }
+    }
+}
+
+/// The number literal a numeric constraint attribute carries.
+///
+/// [`parse_json_value`] keeps the literal kind, so `1` and `1.0` stay
+/// distinguishable here.
+fn expect_numeric_value(entry: &AttrEntry) -> syn::Result<NumericLiteral> {
+    let literal = match &entry.value {
+        Some(JsonValue {
+            kind: JsonKind::Float { neg, lit },
+            ..
+        }) => Some(NumericLiteral::Float(quote! { #neg #lit })),
+        Some(JsonValue {
+            kind: JsonKind::Integer { neg, lit },
+            ..
+        }) => Some(NumericLiteral::Integer {
+            negative: neg.is_some(),
+            tokens: quote! { #neg #lit },
+        }),
+        _ => None,
+    };
+    literal.ok_or_else(|| {
+        syn::Error::new_spanned(
+            &entry.name,
+            format!("`#[{}]` requires a number literal", entry.name),
+        )
+    })
+}
+
+/// The numeric constraint attributes, lowered to `Integer` when every
+/// value is an integer literal and to `Float` when every value is a
+/// float literal.
+///
+/// An integer constraint has no exclusive bound: the adjacent inclusive
+/// one says the same thing, so `exclusive_minimum`/`exclusive_maximum`
+/// with an integer literal is an error. A float bound is one of
+/// `minimum`/`exclusive_minimum` (and likewise for the maximum), not
+/// both.
+fn claimed_numeric_constraints(claims: &Claims) -> syn::Result<TokenStream> {
+    let values = ConstraintKind::Numeric
+        .attrs()
+        .iter()
+        .filter_map(|attr| claims.get(*attr).copied())
+        .map(|entry| Ok((entry, expect_numeric_value(entry)?)))
+        .collect::<syn::Result<Vec<(&AttrEntry, NumericLiteral)>>>()?;
+    let (first_entry, first) = &values[0];
+    for (entry, literal) in &values[1..] {
+        if matches!(
+            (first, literal),
+            (NumericLiteral::Integer { .. }, NumericLiteral::Float(_))
+                | (NumericLiteral::Float(_), NumericLiteral::Integer { .. })
+        ) {
+            return Err(syn::Error::new_spanned(
+                &entry.name,
+                format!(
+                    "`#[{}]` has {} literal but `#[{}]` has {} literal: a \
+                     newtype's numeric bounds are all integers or all floats",
+                    entry.name,
+                    literal.kind_name(),
+                    first_entry.name,
+                    first.kind_name(),
+                ),
+            ));
+        }
+    }
+    let lookup = |attr: &str| {
+        values
+            .iter()
+            .find(|(entry, _)| entry.name == attr)
+            .map(|(entry, literal)| (*entry, literal.clone()))
+    };
+    let none = || quote! { ::std::option::Option::None };
+    match first {
+        NumericLiteral::Integer { .. } => {
+            for attr in ["exclusive_minimum", "exclusive_maximum"] {
+                if let Some((entry, _)) = lookup(attr) {
+                    return Err(syn::Error::new_spanned(
+                        &entry.name,
+                        format!(
+                            "`#[{attr}]` takes a float literal: an integer \
+                             constraint states the adjacent inclusive bound"
+                        ),
+                    ));
+                }
+            }
+            if let Some((entry, NumericLiteral::Integer { negative: true, .. })) =
+                lookup("multiple_of")
+            {
+                return Err(syn::Error::new_spanned(
+                    &entry.name,
+                    "`#[multiple_of]` requires a non-negative integer literal",
+                ));
+            }
+            let integer = |attr: &str| match lookup(attr) {
+                Some((_, NumericLiteral::Integer { tokens, .. })) => {
+                    quote! { ::std::option::Option::Some(#tokens) }
+                }
+                _ => none(),
+            };
+            let min = integer("minimum");
+            let max = integer("maximum");
+            let multiple_of = integer("multiple_of");
+            Ok(quote! {
+                ::typespace::build::NewtypeConstraints::Integer {
+                    min: #min,
+                    max: #max,
+                    multiple_of: #multiple_of,
+                }
+            })
+        }
+        NumericLiteral::Float(_) => {
+            let float = |attr: &str| match lookup(attr) {
+                Some((entry, NumericLiteral::Float(tokens))) => Some((entry, tokens)),
+                _ => None,
+            };
+            // One bound at each end: an inclusive one or an exclusive one.
+            let bound =
+                |inclusive: &str, exclusive: &str| match (float(inclusive), float(exclusive)) {
+                    (Some(_), Some((entry, _))) => Err(syn::Error::new_spanned(
+                        &entry.name,
+                        format!("`#[{exclusive}]` cannot be combined with `#[{inclusive}]`"),
+                    )),
+                    (Some((_, literal)), None) => Ok(quote! {
+                        ::std::option::Option::Some(
+                            ::typespace::build::FloatConstraint::Inclusive(#literal)
+                        )
+                    }),
+                    (None, Some((_, literal))) => Ok(quote! {
+                        ::std::option::Option::Some(
+                            ::typespace::build::FloatConstraint::Exclusive(#literal)
+                        )
+                    }),
+                    (None, None) => Ok(none()),
+                };
+            let min = bound("minimum", "exclusive_minimum")?;
+            let max = bound("maximum", "exclusive_maximum")?;
+            let multiple_of = match float("multiple_of") {
+                Some((_, literal)) => quote! { ::std::option::Option::Some(#literal) },
+                None => none(),
+            };
+            Ok(quote! {
+                ::typespace::build::NewtypeConstraints::Float {
+                    min: #min,
+                    max: #max,
+                    multiple_of: #multiple_of,
+                }
+            })
+        }
+    }
+}
+
+/// Require that `entry`'s value is a nonempty JSON array, for the list
+/// constraints (`#[allow = [..]]`, `#[deny = [..]]`). The builder
+/// rejects an empty list as vacuous, so the macro does too.
+fn expect_nonempty_list(entry: &AttrEntry) -> syn::Result<&[JsonValue]> {
+    match &entry.value {
+        Some(JsonValue {
+            kind: JsonKind::Array(items),
+            ..
+        }) if !items.is_empty() => Ok(items),
+        _ => Err(syn::Error::new_spanned(
+            &entry.name,
+            format!(
+                "`#[{}]` requires a nonempty list of values: #[{} = [..]]",
+                entry.name, entry.name
+            ),
+        )),
+    }
+}
+
+/// Reject every constraint attribute among `claims` and `patterns`:
+/// the item turned out not to be a newtype struct. The message is the
+/// one [`claim_attrs`] gives a misplaced attribute.
+fn reject_constraints(claims: &Claims, patterns: &[&AttrEntry]) -> syn::Result<()> {
+    match ConstraintKind::ALL
+        .into_iter()
+        .find_map(|kind| kind.first_claimed(claims, patterns))
+    {
+        Some(entry) => Err(misplaced_attr_error(&entry.name)),
+        None => Ok(()),
+    }
+}
+
+// ---------------------------------------------------------------------
 // JSON-ish value grammar
 // ---------------------------------------------------------------------
 
@@ -1004,7 +1437,7 @@ fn parse_json_number(input: ParseStream, neg: Option<Token![-]>) -> syn::Result<
     let suffix_error = |lit: &dyn quote::ToTokens| {
         syn::Error::new_spanned(lit, "write the number without a suffix")
     };
-    let tokens = if input.peek(LitFloat) {
+    let (tokens, kind) = if input.peek(LitFloat) {
         let lit: LitFloat = input.parse()?;
         if !lit.suffix().is_empty() {
             return Err(suffix_error(&lit));
@@ -1012,11 +1445,12 @@ fn parse_json_number(input: ParseStream, neg: Option<Token![-]>) -> syn::Result<
         if !lit.base10_parse::<f64>()?.is_finite() {
             return Err(syn::Error::new_spanned(lit, "invalid JSON number"));
         }
-        quote! {
+        let tokens = quote! {
             ::serde_json::Value::Number(
                 ::serde_json::Number::from_f64(#neg #lit).unwrap()
             )
-        }
+        };
+        (tokens, JsonKind::Float { neg, lit })
     } else if input.peek(LitInt) {
         let lit: LitInt = input.parse()?;
         if !lit.suffix().is_empty() {
@@ -1026,17 +1460,15 @@ fn parse_json_number(input: ParseStream, neg: Option<Token![-]>) -> syn::Result<
         // they hold every integer a JSON number can. rustc reports a
         // literal past either range, at this span.
         let suffix = if neg.is_some() { "i64" } else { "u64" };
-        let lit = LitInt::new(&format!("{}{suffix}", lit.base10_digits()), lit.span());
-        quote! {
-            ::serde_json::Value::Number(::serde_json::Number::from(#neg #lit))
-        }
+        let suffixed = LitInt::new(&format!("{}{suffix}", lit.base10_digits()), lit.span());
+        let tokens = quote! {
+            ::serde_json::Value::Number(::serde_json::Number::from(#neg #suffixed))
+        };
+        (tokens, JsonKind::Integer { neg, lit })
     } else {
         return Err(input.error("expected a number"));
     };
-    Ok(JsonValue {
-        tokens,
-        kind: JsonKind::Other,
-    })
+    Ok(JsonValue { tokens, kind })
 }
 
 // ---------------------------------------------------------------------
@@ -1210,6 +1642,30 @@ fn lower_struct_properties(
         .collect::<syn::Result<Vec<_>>>()
 }
 
+/// The attributes a one-field tuple body accepts: a tuple struct's, plus
+/// every constraint attribute, since the body is a newtype unless
+/// `#[tuple]` says otherwise.
+const ONE_FIELD_TUPLE_ATTRS: &[&str] = &[
+    "default",
+    "derive",
+    "attr",
+    "tuple",
+    "doc",
+    "min_length",
+    "max_length",
+    "pattern",
+    "min_items",
+    "max_items",
+    "minimum",
+    "maximum",
+    "exclusive_minimum",
+    "exclusive_maximum",
+    "multiple_of",
+    "allow",
+    "deny",
+    "schema",
+];
+
 fn lower_struct(item: &StructItem, lowering: &mut Lowering) -> syn::Result<()> {
     let name = lowering.claim_named_item(&item.name)?;
     let allowed: &'static [&'static str] = match &item.body {
@@ -1221,9 +1677,14 @@ fn lower_struct(item: &StructItem, lowering: &mut Lowering) -> syn::Result<()> {
         // `typespace::build::TupleStruct`/`NewtypeStruct`/`UnitStruct`
         // have no such builder method.
         StructBody::Fields(_) => &["default", "derive", "attr", "deny_unknown_fields", "doc"],
+        // Whether a one-field tuple body is a newtype is known only once
+        // `#[tuple]` has been claimed, so the constraint attributes are
+        // claimed here and rejected below if the body turns out to be a
+        // tuple struct.
+        StructBody::Tuple(fields) if fields.len() == 1 => ONE_FIELD_TUPLE_ATTRS,
         StructBody::Tuple(_) => &["default", "derive", "attr", "tuple", "doc"],
     };
-    let claims = claim_attrs(&item.attrs, allowed)?;
+    let (claims, patterns) = claim_attrs_repeating(&item.attrs, allowed, Some("pattern"))?;
     let default_tokens = claimed_default(&claims)?;
     // Every struct form is a named type, so every one carries the
     // per-type derives and attributes, and a description.
@@ -1267,6 +1728,7 @@ fn lower_struct(item: &StructItem, lowering: &mut Lowering) -> syn::Result<()> {
                     ));
                 }
                 (1, None) if force_tuple => {
+                    reject_constraints(&claims, &patterns)?;
                     let field_id = lower_type(&fields[0].ty, lowering)?;
                     lowering.inserts.push(quote! {
                         builder.insert(
@@ -1284,6 +1746,7 @@ fn lower_struct(item: &StructItem, lowering: &mut Lowering) -> syn::Result<()> {
                 }
                 (1, None) => {
                     let inner_id = lower_type(&fields[0].ty, lowering)?;
+                    let constraints_tokens = claimed_constraints(&claims, &patterns)?;
                     lowering.inserts.push(quote! {
                         builder.insert(
                             #name.to_string(),
@@ -1292,6 +1755,7 @@ fn lower_struct(item: &StructItem, lowering: &mut Lowering) -> syn::Result<()> {
                                 #description_tokens
                                 #default_tokens
                                 #extras_tokens
+                                #constraints_tokens
                                 .build()
                                 .unwrap(),
                         ).unwrap();
@@ -2863,5 +3327,269 @@ mod tests {
         }
         let out = expand_json(quote! { { a: { b: 1 }, c: { b: 2 } } });
         assert!(!out.contains("duplicatekey"), "{out}");
+    }
+
+    /// Each kind of constraint attribute lowers to its
+    /// `NewtypeConstraints` variant through `.constraints(..)`, and a
+    /// newtype without one gets no such call. `Code` repeats
+    /// `#[pattern]`, so its patterns appear in source order; `Count`
+    /// and `Ratio` carry the same attribute names with integer and
+    /// float literals, so the literal kind picks the variant.
+    #[test]
+    fn test_newtype_constraints() {
+        let out = expand(quote! {
+            Settings::typical(), {
+                struct Plain(u32);
+
+                #[min_length = 1, max_length = 64]
+                #[pattern = "^a", pattern = "k$"]
+                struct Code(String);
+
+                #[min_items = 1, max_items = 3]
+                struct Tags(Vec<String>);
+
+                #[minimum = -10, maximum = 100, multiple_of = 5]
+                struct Count(i32);
+
+                #[exclusive_minimum = 0.0, maximum = 1.0, multiple_of = 0.1]
+                struct Ratio(f64);
+
+                #[allow = ["tomax", "xamot"]]
+                struct Twin(String);
+
+                #[deny = [512, "x"]]
+                struct Odd(JsonValue);
+
+                #[schema = { "type": "integer" }]
+                struct Whole(i64);
+            }
+        });
+        let expected = [
+            quote! { .name("Plain").build() },
+            quote! {
+                .name("Code")
+                .constraints(::typespace::build::NewtypeConstraints::String {
+                    min: ::std::option::Option::Some(1),
+                    max: ::std::option::Option::Some(64),
+                    patterns: ::std::vec!["^a".to_string(), "k$".to_string()],
+                })
+            },
+            quote! {
+                .name("Tags")
+                .constraints(::typespace::build::NewtypeConstraints::Array {
+                    min: ::std::option::Option::Some(1),
+                    max: ::std::option::Option::Some(3)
+                })
+            },
+            quote! {
+                .name("Count")
+                .constraints(::typespace::build::NewtypeConstraints::Integer {
+                    min: ::std::option::Option::Some(-10),
+                    max: ::std::option::Option::Some(100),
+                    multiple_of: ::std::option::Option::Some(5),
+                })
+            },
+            quote! {
+                .name("Ratio")
+                .constraints(::typespace::build::NewtypeConstraints::Float {
+                    min: ::std::option::Option::Some(
+                        ::typespace::build::FloatConstraint::Exclusive(0.0)
+                    ),
+                    max: ::std::option::Option::Some(
+                        ::typespace::build::FloatConstraint::Inclusive(1.0)
+                    ),
+                    multiple_of: ::std::option::Option::Some(0.1),
+                })
+            },
+            quote! {
+                .name("Twin")
+                .constraints(::typespace::build::NewtypeConstraints::AllowList(
+                    ::std::vec![
+                        ::typespace::build::JsonValue::new(
+                            ::serde_json::Value::String("tomax".to_string())
+                        ),
+                        ::typespace::build::JsonValue::new(
+                            ::serde_json::Value::String("xamot".to_string())
+                        )
+                    ]
+                ))
+            },
+            quote! {
+                .name("Odd")
+                .constraints(::typespace::build::NewtypeConstraints::DenyList(
+                    ::std::vec![
+                        ::typespace::build::JsonValue::new(
+                            ::serde_json::Value::Number(::serde_json::Number::from(512u64))
+                        ),
+                        ::typespace::build::JsonValue::new(
+                            ::serde_json::Value::String("x".to_string())
+                        )
+                    ]
+                ))
+            },
+            quote! {
+                .name("Whole")
+                .constraints(::typespace::build::NewtypeConstraints::JsonSchema(
+                    ::typespace::build::JsonValue::new(::serde_json::Value::Object(
+                        [("type".to_string(), ::serde_json::Value::String("integer".to_string()))]
+                            .into_iter()
+                            .collect()
+                    ))
+                ))
+            },
+        ];
+        let out = out.to_string().split_whitespace().collect::<String>();
+        for tokens in expected {
+            assert!(
+                contains_tokens(&out, tokens.clone()),
+                "expected `{tokens}` in: {out}"
+            );
+        }
+    }
+
+    #[test]
+    fn mixed_constraint_kinds_are_a_compile_error() {
+        let out = expand_pretty(quote! {
+            Settings::typical(), {
+                #[min_length = 1, min_items = 1]
+                struct Widget(String);
+            }
+        });
+        assert!(
+            out.contains(
+                "`#[min_items]` is an array constraint and cannot be combined \
+                 with `#[min_length]`, a string constraint"
+            ),
+            "expected the one-kind guidance in: {out}"
+        );
+    }
+
+    /// A constraint attribute anywhere but a newtype struct gets the
+    /// misplaced-attribute message, including on a one-field tuple
+    /// struct that `#[tuple]` keeps from being a newtype.
+    #[test]
+    fn misplaced_constraint_is_a_compile_error() {
+        let misplaced = [
+            quote! {
+                #[minimum = 1]
+                struct Widget { count: u32 }
+            },
+            quote! {
+                #[tuple]
+                #[minimum = 1]
+                struct Widget(u32);
+            },
+            quote! {
+                struct Widget(#[pattern = "^a"] String, u32);
+            },
+            quote! {
+                #[allow = ["a"]]
+                enum Widget { A }
+            },
+            quote! {
+                #[schema = {}]
+                type Widget = String;
+            },
+            quote! {
+                struct Widget {
+                    #[max_length = 3]
+                    name: String,
+                }
+            },
+        ];
+        for item in misplaced {
+            let out = expand_pretty(quote! { Settings::typical(), { #item } });
+            assert!(
+                out.contains("is only valid on a newtype struct"),
+                "expected the misplaced-attribute guidance in: {out}"
+            );
+        }
+    }
+
+    #[test]
+    fn empty_list_constraint_is_a_compile_error() {
+        for attr in [quote! { allow }, quote! { deny }] {
+            let out = expand_pretty(quote! {
+                Settings::typical(), {
+                    #[#attr = []]
+                    struct Widget(String);
+                }
+            });
+            assert!(
+                out.contains("requires a nonempty list of values"),
+                "expected the nonempty-list guidance in: {out}"
+            );
+        }
+    }
+
+    #[test]
+    fn inclusive_and_exclusive_bound_is_a_compile_error() {
+        let out = expand_pretty(quote! {
+            Settings::typical(), {
+                #[minimum = 0.0, exclusive_minimum = 0.0]
+                struct Widget(f64);
+            }
+        });
+        assert!(
+            out.contains("`#[exclusive_minimum]` cannot be combined with `#[minimum]`"),
+            "expected the one-bound guidance in: {out}"
+        );
+    }
+
+    #[test]
+    fn mixed_numeric_literals_are_a_compile_error() {
+        let out = expand_pretty(quote! {
+            Settings::typical(), {
+                #[minimum = 1, maximum = 2.0]
+                struct Widget(f64);
+            }
+        });
+        assert!(
+            out.contains("all integers or all floats"),
+            "expected the literal-kind guidance in: {out}"
+        );
+    }
+
+    #[test]
+    fn exclusive_integer_bound_is_a_compile_error() {
+        let out = expand_pretty(quote! {
+            Settings::typical(), {
+                #[exclusive_maximum = 10]
+                struct Widget(u32);
+            }
+        });
+        assert!(
+            out.contains("`#[exclusive_maximum]` takes a float literal"),
+            "expected the inclusive-bound guidance in: {out}"
+        );
+    }
+
+    #[test]
+    fn negative_multiple_of_is_a_compile_error() {
+        let out = expand_pretty(quote! {
+            Settings::typical(), {
+                #[multiple_of = -2]
+                struct Widget(u32);
+            }
+        });
+        assert!(
+            out.contains("`#[multiple_of]` requires a non-negative integer literal"),
+            "expected the non-negative guidance in: {out}"
+        );
+    }
+
+    #[test]
+    fn repeated_constraint_is_a_compile_error() {
+        let out = expand_pretty(quote! {
+            Settings::typical(), {
+                #[minimum = 1]
+                #[minimum = 2]
+                struct Widget(u32);
+            }
+        });
+        assert!(
+            out.contains("duplicate `#[minimum]` attribute"),
+            "expected the duplicate guidance in: {out}"
+        );
     }
 }
