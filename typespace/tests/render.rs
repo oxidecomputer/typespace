@@ -19,6 +19,7 @@ use typespace_test_macro::{check_and_include, typespace_builder};
 
 mod common;
 
+use schemars as my_schemars;
 use serde_json as json_values;
 
 // Stub for the user-provided type referenced by OptionalNullable::CustomType.
@@ -8688,13 +8689,15 @@ fn test_crate_path_overrides() {
     }
 }
 
-// Every hand-written JsonSchema impl names schemars by the configured path.
-// The array and numeric constraints are the two whose impls name it.
+// Every hand-written JsonSchema impl names schemars by the configured
+// path. The array and numeric constraints are the two whose impls name
+// it; both compile against the aliased crate and report their bounds
+// through it.
 #[test]
 fn json_schema_impls_follow_the_configured_schemars_path() {
     let settings = Settings::minimal()
         .with_required_trait(TypespaceTrait::JsonSchema)
-        .with_crate_path(GeneratedCrate::Schemars, "::my_sdk::schemars");
+        .with_crate_path(GeneratedCrate::Schemars, "super::my_schemars");
     let builder = typespace_builder!(settings, {
         #[min_items = 1, max_items = 3]
         struct Tags(Vec<String>);
@@ -8703,23 +8706,21 @@ fn json_schema_impls_follow_the_configured_schemars_path() {
         struct Count(u32);
     });
     let ts = builder.finalize(no_cycles).unwrap();
-    // `common::codespace` reads every `schemars` ident as the crate, so it
-    // cannot check a path that ends in one.
-    let file = syn::parse2::<syn::File>(ts.to_codespace().into_stream()).unwrap();
-    let rendered = prettyplease::unparse(&file);
+    let out = common::codespace(&ts).into_stream();
 
-    for name in ["Tags", "Count"] {
-        assert!(
-            rendered.contains(&format!("impl ::my_sdk::schemars::JsonSchema for {name}")),
-            "no JsonSchema impl for {name} under the configured path in:\n{rendered}"
-        );
+    #[check_and_include(
+        "tests/output/json_schema_impls_follow_the_configured_schemars_path.rs",
+        out
+    )]
+    fn inner() {
+        let tags = my_schemars::schema_for!(import::Tags).schema;
+        let array = tags.array.unwrap();
+        assert_eq!((array.min_items, array.max_items), (Some(1), Some(3)));
+
+        let count = my_schemars::schema_for!(import::Count).schema;
+        let number = count.number.unwrap();
+        assert_eq!((number.minimum, number.maximum), (Some(5.0), Some(100.0)));
     }
-    assert!(
-        !rendered
-            .replace("::my_sdk::schemars::", "")
-            .contains("::schemars::"),
-        "the canonical schemars path remains in:\n{rendered}"
-    );
 }
 
 // Deny lists reject values through a nested `not`/`enum` schema. Verify that
