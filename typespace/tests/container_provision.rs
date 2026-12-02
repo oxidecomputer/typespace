@@ -166,6 +166,36 @@ fn hash_set_matches_std() {
     );
 }
 
+// A `Type::Integer` answers for the integer path it holds. A `NonZero`
+// integer has every trait but `Default`; a primitive has them all.
+#[test]
+fn integer_matches_std() {
+    let mut builder = TypespaceBuilder::new(Settings::typical());
+    builder
+        .insert("u64".to_string(), Type::Integer("u64".to_string()))
+        .unwrap();
+    builder
+        .insert(
+            "nonzero".to_string(),
+            Type::Integer("::std::num::NonZeroU64".to_string()),
+        )
+        .unwrap();
+    let ts = builder.finalize(no_cycles).unwrap();
+    let claimed_for = |name: &str| {
+        let ty = ts.get_type(&name.to_string());
+        all_traits()
+            .into_iter()
+            .filter(|trait_| ty.has_impl(*trait_))
+            .collect::<TypespaceTraitSet>()
+    };
+
+    assert_eq!(crate::implemented_traits!(u64), claimed_for("u64"));
+    assert_eq!(
+        crate::implemented_traits!(::std::num::NonZeroU64),
+        claimed_for("nonzero")
+    );
+}
+
 #[test]
 fn vec_matches_std() {
     let (with_parameters, without_parameters) = claimed(&ContainerType::vec());

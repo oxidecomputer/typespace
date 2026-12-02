@@ -207,8 +207,9 @@ use strum::IntoEnumIterator;
 
 use crate::JsonValue;
 use crate::build::{
-    ContainedChild, Enum, NewtypeConstraints, NewtypeStruct, StructProperty, StructPropertyState,
-    TupleStruct, Type, TypeAlias, VariantDetails, all_named_types,
+    ContainedChild, Enum, NewtypeConstraints, NewtypeStruct, STD_NUM_NONZERO_PREFIX,
+    StructProperty, StructPropertyState, TupleStruct, Type, TypeAlias, VariantDetails,
+    all_named_types,
 };
 use crate::error::{Error, OffenderReason, PathStep, Relation, RequirementOrigin, TraitConflict};
 use crate::repr::PropertyRepr;
@@ -458,8 +459,12 @@ pub(crate) fn leaf_provides<Id>(
     settings: &Settings,
 ) -> Option<bool> {
     match ty {
-        // Integers and booleans implement every trait we track.
-        Type::Integer(_) | Type::Boolean => Some(true),
+        // Integers and booleans implement every trait we track, except
+        // that the ::std::num::NonZero* integers have no Default.
+        Type::Integer(itype) => Some(
+            trait_name != TypespaceTrait::Default || !itype.starts_with(STD_NUM_NONZERO_PREFIX),
+        ),
+        Type::Boolean => Some(true),
 
         // String implements every trait we track except Copy: an
         // owned heap buffer can never be Copy.
