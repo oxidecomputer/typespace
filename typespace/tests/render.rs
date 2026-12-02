@@ -8688,6 +8688,40 @@ fn test_crate_path_overrides() {
     }
 }
 
+// Every hand-written JsonSchema impl names schemars by the configured path.
+// The array and numeric constraints are the two whose impls name it.
+#[test]
+fn json_schema_impls_follow_the_configured_schemars_path() {
+    let settings = Settings::minimal()
+        .with_required_trait(TypespaceTrait::JsonSchema)
+        .with_crate_path(GeneratedCrate::Schemars, "::my_sdk::schemars");
+    let builder = typespace_builder!(settings, {
+        #[min_items = 1, max_items = 3]
+        struct Tags(Vec<String>);
+
+        #[minimum = 5, maximum = 100]
+        struct Count(u32);
+    });
+    let ts = builder.finalize(no_cycles).unwrap();
+    // `common::codespace` reads every `schemars` ident as the crate, so it
+    // cannot check a path that ends in one.
+    let file = syn::parse2::<syn::File>(ts.to_codespace().into_stream()).unwrap();
+    let rendered = prettyplease::unparse(&file);
+
+    for name in ["Tags", "Count"] {
+        assert!(
+            rendered.contains(&format!("impl ::my_sdk::schemars::JsonSchema for {name}")),
+            "no JsonSchema impl for {name} under the configured path in:\n{rendered}"
+        );
+    }
+    assert!(
+        !rendered
+            .replace("::my_sdk::schemars::", "")
+            .contains("::schemars::"),
+        "the canonical schemars path remains in:\n{rendered}"
+    );
+}
+
 // Deny lists reject values through a nested `not`/`enum` schema. Verify that
 // nested JSON survives structural construction through a custom serde_json
 // path, without runtime parsing.

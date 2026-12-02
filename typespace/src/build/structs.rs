@@ -9,6 +9,7 @@ use quote::{format_ident, quote};
 
 use crate::build::{JsonValue, Type, TypeCommon, TypeCommonBuilt, integer_width, validate_ident};
 use crate::error::{Error, NameAxis};
+use crate::json_schema::{Base, Fact, JsonSchemaImpl, RestElements};
 use crate::output::Outputspace;
 use crate::serde_attrs::SerdeDerives;
 use crate::settings::{GeneratedCrate, Settings};
@@ -1250,7 +1251,6 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
         // Do we only want to do this if `rest` is Some? Or do we want to err
         // on the side of more generated and less derive impls?
         let json_schema_impl = traits.remove(TypespaceTrait::JsonSchema).then(|| {
-            let schemars = out.crate_path(GeneratedCrate::Schemars);
             let len = fields.len();
 
             // The rest's elements are what the schema can say about the
@@ -1258,14 +1258,14 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
             // when the walk names it and it has a schema. Elements the
             // walk cannot describe are left unconstrained rather than
             // described wrongly.
-            let (additional_items, min, max) = match rest.as_ref() {
-                None => (TokenStream::new(), len, Some(len)),
+            let (rest_elements, min, max) = match rest.as_ref() {
+                None => (None, len, Some(len)),
                 Some(rest_id) => {
                     let elements = typespace
                         .array_elements(rest_id)
                         .expect("finalize checked that the rest is a sequence");
                     let (rest_min, rest_max) = elements.bounds();
-                    let additional_items = match elements {
+                    let rest_elements = match elements {
                         ArrayElements::Of { element, .. }
                             if has_trait(
                                 typespace.types,
@@ -1275,100 +1275,47 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
                                 &mut BTreeSet::new(),
                             ) =>
                         {
-                            let element_ident = typespace.render_ident(element, out);
-                            quote! {
-                                additional_items: Some(::std::boxed::Box::new(
-                                    g.subschema_for::<#element_ident>()
-                                )),
-                            }
+                            RestElements::Of(typespace.render_ident(element, out))
                         }
 
                         ArrayElements::Of { .. } | ArrayElements::Unknown { .. } => {
                             // We know there's something there, but we don't
                             // really know what...
-                            quote! {
-                                additional_items: Some(::std::boxed::Box::new(
-                                    #schemars::schema::Schema::Bool(true)
-                                )),
-                            }
+                            RestElements::Unconstrained
                         }
                     };
                     (
-                        additional_items,
+                        Some(rest_elements),
                         len + rest_min,
                         rest_max.map(|max| len + max),
                     )
                 }
             };
-            let min = min as u32;
-            let min_items = quote! { min_items: Some(#min), };
-            let max_items = max
-                .map(|max| {
-                    let max = max as u32;
-                    quote! { max_items: Some(#max), }
-                })
-                .unwrap_or_default();
-            let schema_description = description.as_ref().map(|desc| {
-                quote! {
-                    description: Some(#desc.to_string()),
-                }
-            });
 
             let default = default.as_ref().map(|JsonValue(value)| {
                 let serde_json = out.crate_path(GeneratedCrate::SerdeJson);
-                let value = crate::value_tokens::value_tokens(value, &serde_json);
-                quote! { default: Some(#value), }
+                crate::value_tokens::value_tokens(value, &serde_json)
             });
 
-            quote! {
-                impl #schemars::JsonSchema for #name_ident {
-                    fn schema_name() -> ::std::string::String {
-                        #name.to_string()
-                    }
-
-                    fn json_schema(
-                        g: &mut #schemars::r#gen::SchemaGenerator,
-                    ) -> #schemars::schema::Schema {
-                        let fields = [
-                            #(
-                                g.subschema_for::<#field_ident>(),
-                            )*
-                        ]
-                            .into_iter()
-                            .collect();
-                        #schemars::schema::SchemaObject {
-                            metadata: Some(::std::boxed::Box::new(
-                                #schemars::schema::Metadata {
-                                    title: Some(#name.to_string()),
-                                    #schema_description
-                                    #default
-                                    ..::std::default::Default::default()
-                                }
-                            )),
-                            instance_type: Some(
-                                #schemars::schema::SingleOrVec::Single(
-                                    ::std::boxed::Box::new(
-                                        #schemars::schema::InstanceType::Array,
-                                    )
-                                )
-                            ),
-                            array: Some(::std::boxed::Box::new(
-                                #schemars::schema::ArrayValidation {
-                                    items: Some(
-                                        #schemars::schema::SingleOrVec::Vec(fields)
-                                    ),
-                                    #additional_items
-                                    #max_items
-                                    #min_items
-                                    ..::std::default::Default::default()
-                                }
-                            )),
-                            ..::std::default::Default::default()
-                        }
-                        .into()
-                    }
-                }
+            JsonSchemaImpl {
+                type_ident: &name_ident,
+                name,
+                base: Base::Fresh,
+                facts: vec![
+                    Fact::Metadata {
+                        title: Some(name),
+                        description: description.as_deref(),
+                        default,
+                    },
+                    Fact::Tuple {
+                        fields: &field_ident,
+                        rest: rest_elements,
+                        min,
+                        max,
+                    },
+                ],
             }
+            .render(out)
         });
 
         let default_impl = if let Some(JsonValue(value)) = default
@@ -2476,54 +2423,6 @@ fn numeric_checks<Id>(constraints: &NewtypeConstraints, inner: &Type<Id>) -> Tok
     }
 }
 
-/// The keyword assignments an integer or float constraint reports in its
-/// `JsonSchema` impl, one per bound it states.
-///
-/// schemars 0.8 holds every numeric keyword as an `f64`, so an integer bound
-/// past its 53 bit mantissa reports as the nearest `f64`. Note that this can
-/// be a real problem for schemas that want to save u64::MAX!
-fn numeric_keywords(constraints: &NewtypeConstraints) -> TokenStream {
-    let bounds = match constraints {
-        NewtypeConstraints::Integer {
-            min,
-            max,
-            multiple_of,
-        } => vec![
-            min.map(|value| (value as f64, quote! { minimum })),
-            max.map(|value| (value as f64, quote! { maximum })),
-            multiple_of.map(|value| (value as f64, quote! { multiple_of })),
-        ],
-
-        NewtypeConstraints::Float {
-            min,
-            max,
-            multiple_of,
-        } => vec![
-            min.map(|bound| match bound {
-                FloatConstraint::Inclusive(value) => (value, quote! { minimum }),
-                FloatConstraint::Exclusive(value) => (value, quote! { exclusive_minimum }),
-            }),
-            max.map(|bound| match bound {
-                FloatConstraint::Inclusive(value) => (value, quote! { maximum }),
-                FloatConstraint::Exclusive(value) => (value, quote! { exclusive_maximum }),
-            }),
-            multiple_of.map(|value| (value, quote! { multiple_of })),
-        ],
-        _ => unreachable!("only the numeric constraints report numeric keywords"),
-    };
-
-    bounds
-        .into_iter()
-        .flatten()
-        .map(|(value, keyword)| {
-            quote! {
-                schema.number().#keyword =
-                    ::std::option::Option::Some(#value);
-            }
-        })
-        .collect()
-}
-
 impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
     pub(crate) fn children(&self) -> Vec<Id> {
         vec![self.inner.clone()]
@@ -2755,49 +2654,23 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 // generate something that accurately models the type.
                 let json_schema_impl = traits.remove(TypespaceTrait::JsonSchema).then(|| {
                     let serde_json = out.crate_path(GeneratedCrate::SerdeJson);
-                    let schemars = out.crate_path(GeneratedCrate::Schemars);
                     let value_tokens = values
                         .iter()
-                        .map(|value| crate::value_tokens::value_tokens(&value.0, &serde_json));
-                    let enum_values = quote! {
-                        ::std::option::Option::Some([
-                            #( #value_tokens, )*
-                        ].into_iter().collect())
-                    };
+                        .map(|value| crate::value_tokens::value_tokens(&value.0, &serde_json))
+                        .collect::<Vec<_>>();
 
-                    let body = match constraints {
-                        NewtypeConstraints::AllowList(_) => quote! {
-                            schema.enum_values = #enum_values;
-                        },
-                        NewtypeConstraints::DenyList(_) => quote! {
-                            let not = #schemars::schema::SchemaObject {
-                                enum_values: #enum_values,
-                                ..::std::default::Default::default()
-                            };
-                            schema.subschemas().not = Some(
-                                ::std::boxed::Box::new(not.into())
-                            );
-                        },
+                    let fact = match constraints {
+                        NewtypeConstraints::AllowList(_) => Fact::Allow(value_tokens),
+                        NewtypeConstraints::DenyList(_) => Fact::Deny(value_tokens),
                         _ => unreachable!(),
                     };
-                    quote! {
-                        impl #schemars::JsonSchema for #name_ident {
-                            fn schema_name() -> ::std::string::String {
-                                #name.to_string()
-                            }
-
-                            fn json_schema(
-                                g: &mut #schemars::r#gen::SchemaGenerator
-                            ) -> #schemars::schema::Schema {
-                                let mut schema =
-                                    <#inner_ident as #schemars::JsonSchema>
-                                        ::json_schema(g)
-                                        .into_object();
-                                #body
-                                schema.into()
-                            }
-                        }
+                    JsonSchemaImpl {
+                        type_ident: &name_ident,
+                        name,
+                        base: Base::Inner(&inner_ident),
+                        facts: vec![fact],
                     }
+                    .render(out)
                 });
 
                 // Trait resolution grants FromStr only when the inner type
@@ -2898,81 +2771,19 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 });
 
                 let json_schema_impl = traits.remove(TypespaceTrait::JsonSchema).then(|| {
-                    let schemars = out.crate_path(GeneratedCrate::Schemars);
-                    let min_length = min.map(|v| {
-                        let v = v as u32;
-                        quote! {
-                            schema.string().min_length = ::std::option::Option::Some(#v);
-                        }
-                    });
-                    let max_length = max.map(|v| {
-                        let v = v as u32;
-                        quote! {
-                            schema.string().max_length = ::std::option::Option::Some(#v);
-                        }
-                    });
-
-                    let pattern_info = match patterns.as_slice() {
-                        [] => TokenStream::new(),
-
-                        [solo] => {
-                            // For a single pattern, we can simply set the
-                            // pattern field.
-                            quote! {
-                                schema.string().pattern =
-                                    ::std::option::Option::Some(#solo.to_string());
-                            }
-                        }
-
-                        many => {
-                            // With multiple patterns, we need to put each in a
-                            // subschema within an allOf.
-                            let pattern_subschema = many.iter().map(|p| {
-                                quote! {
-                                    #schemars::schema::SchemaObject {
-                                        string: ::std::option::Option::Some(
-                                            ::std::boxed::Box::new(
-                                                #schemars::schema::StringValidation {
-                                                    pattern: ::std::option::Option::Some(
-                                                        #p.to_string()
-                                                    ),
-                                                    ..::std::default::Default::default()
-                                                }
-                                            )
-                                        ),
-                                        ..::std::default::Default::default()
-                                    }.into()
-                                }
-                            });
-                            quote! {
-                                schema.subschemas().all_of = ::std::option::Option::Some(
-                                    [
-                                        #( #pattern_subschema, )*
-                                    ].into_iter().collect()
-                                );
-                            }
-                        }
-                    };
-                    quote! {
-                        impl #schemars::JsonSchema for #name_ident {
-                            fn schema_name() -> ::std::string::String {
-                                #name.to_string()
-                            }
-
-                            fn json_schema(
-                                g: &mut #schemars::r#gen::SchemaGenerator
-                            ) -> #schemars::schema::Schema {
-                                let mut schema =
-                                    <#inner_ident as #schemars::JsonSchema>
-                                        ::json_schema(g)
-                                        .into_object();
-                                #min_length
-                                #max_length
-                                #pattern_info
-                                schema.into()
-                            }
-                        }
+                    JsonSchemaImpl {
+                        type_ident: &name_ident,
+                        name,
+                        base: Base::Inner(&inner_ident),
+                        facts: vec![
+                            Fact::StringLength {
+                                min: *min,
+                                max: *max,
+                            },
+                            Fact::Patterns(patterns),
+                        ],
                     }
+                    .render(out)
                 });
 
                 let from_str_impl = traits.remove(TypespaceTrait::FromStr).then(|| {
@@ -3184,38 +2995,18 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 });
 
                 // The reported schema is the inner type's with the length
-                // keywords set. schemars 0.8 holds an item count as a `u32`,
-                // so a bound past that has no reported form.
+                // keywords set.
                 let json_schema_impl = traits.remove(TypespaceTrait::JsonSchema).then(|| {
-                    let report = [(min, quote! { min_items }), (max, quote! { max_items })]
-                        .into_iter()
-                        .filter_map(|(bound, keyword)| {
-                            let count = u32::try_from((*bound)?).ok()?;
-                            Some(quote! {
-                                schema.array().#keyword =
-                                    ::std::option::Option::Some(#count);
-                            })
-                        })
-                        .collect::<Vec<_>>();
-
-                    quote! {
-                        impl ::schemars::JsonSchema for #name_ident {
-                            fn schema_name() -> ::std::string::String {
-                                #name.to_string()
-                            }
-
-                            fn json_schema(
-                                g: &mut ::schemars::r#gen::SchemaGenerator
-                            ) -> ::schemars::schema::Schema {
-                                let mut schema =
-                                    <#inner_ident as ::schemars::JsonSchema>
-                                        ::json_schema(g)
-                                        .into_object();
-                                #( #report )*
-                                schema.into()
-                            }
-                        }
+                    JsonSchemaImpl {
+                        type_ident: &name_ident,
+                        name,
+                        base: Base::Inner(&inner_ident),
+                        facts: vec![Fact::ArrayLength {
+                            min: *min,
+                            max: *max,
+                        }],
                     }
+                    .render(out)
                 });
 
                 quote! {
@@ -3301,25 +3092,34 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 });
 
                 let json_schema_impl = traits.remove(TypespaceTrait::JsonSchema).then(|| {
-                    let report = numeric_keywords(constraints);
-                    quote! {
-                        impl ::schemars::JsonSchema for #name_ident {
-                            fn schema_name() -> ::std::string::String {
-                                #name.to_string()
-                            }
-
-                            fn json_schema(
-                                g: &mut ::schemars::r#gen::SchemaGenerator
-                            ) -> ::schemars::schema::Schema {
-                                let mut schema =
-                                    <#inner_ident as ::schemars::JsonSchema>
-                                        ::json_schema(g)
-                                        .into_object();
-                                #report
-                                schema.into()
-                            }
-                        }
+                    let fact = match constraints {
+                        NewtypeConstraints::Integer {
+                            min,
+                            max,
+                            multiple_of,
+                        } => Fact::Integer {
+                            min: *min,
+                            max: *max,
+                            multiple_of: *multiple_of,
+                        },
+                        NewtypeConstraints::Float {
+                            min,
+                            max,
+                            multiple_of,
+                        } => Fact::Float {
+                            min: *min,
+                            max: *max,
+                            multiple_of: *multiple_of,
+                        },
+                        _ => unreachable!("only the numeric constraints report numeric keywords"),
+                    };
+                    JsonSchemaImpl {
+                        type_ident: &name_ident,
+                        name,
+                        base: Base::Inner(&inner_ident),
+                        facts: vec![fact],
                     }
+                    .render(out)
                 });
 
                 quote! {
@@ -3425,59 +3225,15 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
 
                 // An instance of this type is an inner value that also
                 // satisfies the stored schema. The reported schema is the
-                // allOf of the two. The stored schema is read into
-                // schemars's typed fields, which trait resolution has
-                // already established can hold every keyword (see
-                // `schemars_unrepresentable`); a `$schema` naming
-                // draft-07 is dropped, since the reported document
-                // declares its draft at the root.
+                // allOf of the two.
                 let json_schema_impl = traits.remove(TypespaceTrait::JsonSchema).then(|| {
-                    let serde_json = out.crate_path(GeneratedCrate::SerdeJson);
-                    let schemars = out.crate_path(GeneratedCrate::Schemars);
-                    let reported = match schema {
-                        serde_json::Value::Object(map) => {
-                            let mut map = map.clone();
-                            map.remove("$schema");
-                            serde_json::Value::Object(map)
-                        }
-                        other => other.clone(),
-                    };
-                    let reported_string = serde_json::to_string(&reported).unwrap();
-                    quote! {
-                        impl #schemars::JsonSchema for #name_ident {
-                            fn schema_name() -> ::std::string::String {
-                                #name.to_string()
-                            }
-
-                            fn json_schema(
-                                g: &mut #schemars::r#gen::SchemaGenerator
-                            ) -> #schemars::schema::Schema {
-                                let inner = g.subschema_for::<#inner_ident>();
-                                let constraint = #serde_json::from_str::<
-                                    #schemars::schema::Schema>(
-                                        #reported_string
-                                    ).unwrap();
-                                #schemars::schema::Schema::Object(
-                                    #schemars::schema::SchemaObject {
-                                        subschemas: ::std::option::Option::Some(
-                                            ::std::boxed::Box::new(
-                                                #schemars::schema::SubschemaValidation {
-                                                    all_of: ::std::option::Option::Some(
-                                                        ::std::vec![
-                                                            inner,
-                                                            constraint,
-                                                        ],
-                                                    ),
-                                                    ..::std::default::Default::default()
-                                                },
-                                            ),
-                                        ),
-                                        ..::std::default::Default::default()
-                                    },
-                                )
-                            }
-                        }
+                    JsonSchemaImpl {
+                        type_ident: &name_ident,
+                        name,
+                        base: Base::InnerAnd(&inner_ident),
+                        facts: vec![Fact::Fragment(schema)],
                     }
+                    .render(out)
                 });
 
                 let jsonschema = out.crate_path(GeneratedCrate::Jsonschema);

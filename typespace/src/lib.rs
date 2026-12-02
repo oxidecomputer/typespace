@@ -233,6 +233,7 @@ pub use codespace;
 pub(crate) mod cycles;
 mod default;
 pub mod error;
+pub(crate) mod json_schema;
 pub(crate) mod output;
 pub(crate) mod repr;
 pub(crate) mod serde_attrs;
