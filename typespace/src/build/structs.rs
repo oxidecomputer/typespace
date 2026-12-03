@@ -1266,10 +1266,8 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
         // TODO 9/10/2026
         // Do we only want to do this if `rest` is Some? Or do we want to err
         // on the side of more generated and less derive impls?
-        let json_schema_impls = traits
-            .remove_json_schema()
-            .into_iter()
-            .map(|json_schema| {
+        let json_schema_impls = if let Some(json_schemas) = traits.remove_json_schema() {
+            json_schemas.into_iter().map(|json_schema| {
                 let len = fields.len();
 
                 // The rest's elements are described by their type in
@@ -1323,7 +1321,10 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
                 }
                 .render(json_schema, out)
             })
-            .collect::<Vec<_>>();
+            .collect()
+        } else {
+            Vec::new()
+        };
 
         let default_impl = if let Some(JsonValue(value)) = default
             && traits.remove(TypespaceTrait::Default)
@@ -2651,6 +2652,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 let json_schema_impls = traits
                     .remove_json_schema()
                     .into_iter()
+                    .flatten()
                     .map(|json_schema| {
                         let serde_json = out.crate_path(GeneratedCrate::SerdeJson);
                         let value_tokens = values
@@ -2773,6 +2775,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 let json_schema_impls = traits
                     .remove_json_schema()
                     .into_iter()
+                    .flatten()
                     .map(|json_schema| {
                         JsonSchemaImpl {
                             type_ident: &name_ident,
@@ -3003,6 +3006,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 let json_schema_impls = traits
                     .remove_json_schema()
                     .into_iter()
+                    .flatten()
                     .map(|json_schema| {
                         JsonSchemaImpl {
                             type_ident: &name_ident,
@@ -3102,6 +3106,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 let json_schema_impls = traits
                     .remove_json_schema()
                     .into_iter()
+                    .flatten()
                     .map(|json_schema| {
                         let constraint = match constraints {
                             NewtypeConstraints::Integer {
@@ -3243,6 +3248,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 let json_schema_impls = traits
                     .remove_json_schema()
                     .into_iter()
+                    .flatten()
                     .map(|json_schema| {
                         JsonSchemaImpl {
                             type_ident: &name_ident,
