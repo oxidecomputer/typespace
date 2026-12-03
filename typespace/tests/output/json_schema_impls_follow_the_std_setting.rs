@@ -51,11 +51,11 @@ impl ::std::convert::TryFrom<&str> for Short {
     fn try_from(
         value: &str,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        if value.chars().count() > 8usize {
-            return Err("longer than 8 characters".into());
-        }
         if value.chars().count() < 1usize {
             return Err("shorter than 1 characters".into());
+        }
+        if value.chars().count() > 8usize {
+            return Err("longer than 8 characters".into());
         }
         Ok(Self(value.to_string()))
     }

@@ -2118,15 +2118,15 @@ impl NewtypeConstraints {
                     return Err("not a string".to_string());
                 };
                 let len = text.chars().count();
-                if let Some(max) = max
-                    && len > *max
-                {
-                    return Err(format!("longer than {max} characters"));
-                }
                 if let Some(min) = min
                     && len < *min
                 {
                     return Err(format!("shorter than {min} characters"));
+                }
+                if let Some(max) = max
+                    && len > *max
+                {
+                    return Err(format!("longer than {max} characters"));
                 }
                 patterns.iter().try_for_each(|pattern| {
                     let regex = regress::Regex::with_flags(pattern, "u")
@@ -2143,15 +2143,15 @@ impl NewtypeConstraints {
                 let Some(items) = value.as_array() else {
                     unreachable!("the inner walk rejected anything but an array before this runs");
                 };
-                if let Some(max) = max
-                    && items.len() > *max
-                {
-                    return Err(format!("more than {max} items"));
-                }
                 if let Some(min) = min
                     && items.len() < *min
                 {
                     return Err(format!("fewer than {min} items"));
+                }
+                if let Some(max) = max
+                    && items.len() > *max
+                {
+                    return Err(format!("more than {max} items"));
                 }
                 Ok(())
             }
@@ -2882,8 +2882,8 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                         fn try_from(value: &str) ->
                             ::std::result::Result<Self, self::error::ConversionError>
                         {
-                            #max
                             #min
+                            #max
                             #pat
                             #construct
                         }
@@ -3019,8 +3019,8 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                             value: #inner_ident
                         ) -> ::std::result::Result<Self, self::error::ConversionError>
                         {
-                            #max_check
                             #min_check
+                            #max_check
                             Ok(Self(value))
                         }
                     }
