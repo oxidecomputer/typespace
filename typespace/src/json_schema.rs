@@ -92,18 +92,22 @@ pub(crate) enum Attribute<'a> {
     Fragment(&'a serde_json::Value),
 }
 
-/// An attribute written for schemars 0.8.
+/// An attribute as one schemars version states it.
 enum Rendered {
-    /// Statements that edit `schema`, the inner type's `SchemaObject`.
+    /// schemars 0.8: statements that edit `schema`, the inner type's
+    /// `SchemaObject`.
     Edits(TokenStream),
-    /// Fields of a `SchemaObject` literal, after the statements that compute
-    /// them.
+    /// schemars 0.8: fields of a `SchemaObject` literal, after the
+    /// statements that compute them.
     Fields {
         prelude: TokenStream,
         fields: TokenStream,
     },
-    /// A schema of its own.
+    /// schemars 0.8: a schema of its own.
     Schema(TokenStream),
+    /// schemars 1.x: the keywords the attribute sets, each with the tokens
+    /// of its `serde_json::Value`, inserted into the schema's object.
+    Inserts(Vec<(String, TokenStream)>),
 }
 
 /// The paths an impl writes for prelude items, per the [`Std`] setting.
@@ -142,10 +146,90 @@ impl JsonSchemaRepr<'_> {
     pub(crate) fn render(self, traits: Vec<TypespaceTrait>, out: &mut Outputspace) -> TokenStream {
         let impls = traits.into_iter().map(|trait_| match trait_ {
             TypespaceTrait::JsonSchema08 => self.render_08(out),
-            _ => unreachable!("{trait_} is not a JsonSchema trait; step 2 adds JsonSchema"),
+            TypespaceTrait::JsonSchema => self.render_1(out),
+            _ => unreachable!("{trait_} is not a JsonSchema trait"),
         });
         quote! {
             #( #impls )*
+        }
+    }
+
+    /// The impl, for schemars 1.x.
+    ///
+    /// A 1.x `Schema` is a `serde_json::Value`, so every attribute is a set
+    /// of keyword insertions into `schema`, and each [`Base`] decides which
+    /// object `schema` is.
+    fn render_1(&self, out: &mut Outputspace) -> TokenStream {
+        let Self {
+            type_ident,
+            name,
+            base,
+            attributes,
+        } = self;
+        let schemars = out.crate_path(GeneratedCrate::Schemars);
+        let inserts = attributes
+            .iter()
+            .flat_map(|attribute| match attribute.render_1(out) {
+                Rendered::Inserts(inserts) => inserts,
+                _ => unreachable!("a schemars 1.x attribute is a set of inserts"),
+            })
+            .map(|(keyword, value)| {
+                quote! {
+                    schema.insert(#keyword.to_string(), #value);
+                }
+            })
+            .collect::<Vec<_>>();
+
+        let body = match base {
+            Base::Inner(inner_ident) => quote! {
+                let mut schema =
+                    <#inner_ident as #schemars::JsonSchema>
+                        ::json_schema(g);
+                #( #inserts )*
+                schema
+            },
+
+            Base::InnerAnd(inner_ident) => {
+                let serde_json = out.crate_path(GeneratedCrate::SerdeJson);
+                quote! {
+                    let inner = g.subschema_for::<#inner_ident>();
+                    let constraint = {
+                        let mut schema = #schemars::Schema::default();
+                        #( #inserts )*
+                        schema
+                    };
+                    let mut schema = #schemars::Schema::default();
+                    schema.insert(
+                        "allOf".to_string(),
+                        #serde_json::Value::Array(
+                            [inner.to_value(), constraint.to_value()]
+                                .into_iter()
+                                .collect(),
+                        ),
+                    );
+                    schema
+                }
+            }
+
+            Base::Fresh => quote! {
+                let mut schema = #schemars::Schema::default();
+                #( #inserts )*
+                schema
+            },
+        };
+
+        quote! {
+            impl #schemars::JsonSchema for #type_ident {
+                fn schema_name() -> ::std::borrow::Cow<'static, str> {
+                    ::std::borrow::Cow::Borrowed(#name)
+                }
+
+                fn json_schema(
+                    g: &mut #schemars::SchemaGenerator
+                ) -> #schemars::Schema {
+                    #body
+                }
+            }
         }
     }
 
@@ -503,6 +587,199 @@ impl Attribute<'_> {
             }
         }
     }
+}
+
+impl Attribute<'_> {
+    /// The attribute as schemars 1.x states it: the keywords it sets, with
+    /// their values constructed as `serde_json::Value`s.
+    fn render_1(&self, out: &mut Outputspace) -> Rendered {
+        let serde_json = out.settings().crate_paths.tokens(GeneratedCrate::SerdeJson);
+        let value =
+            |value: serde_json::Value| crate::value_tokens::value_tokens(&value, &serde_json);
+        let keyword = |keyword: &str, tokens: TokenStream| (keyword.to_string(), tokens);
+        let array = |items: &[TokenStream]| {
+            quote! {
+                #serde_json::Value::Array([
+                    #( #items, )*
+                ].into_iter().collect())
+            }
+        };
+
+        let inserts = match self {
+            Attribute::Metadata {
+                title,
+                description,
+                default,
+            } => [
+                title.map(|title| keyword("title", value(title.into()))),
+                description.map(|desc| keyword("description", value(desc.into()))),
+                default.clone().map(|default| keyword("default", default)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+
+            // 2020-12 lists the fixed elements under `prefixItems` and
+            // describes what follows them with `items`.
+            Attribute::Tuple {
+                fields,
+                rest,
+                min,
+                max,
+            } => {
+                let fields = fields
+                    .iter()
+                    .map(|field| quote! { g.subschema_for::<#field>().to_value() })
+                    .collect::<Vec<_>>();
+                let items = rest.as_ref().map(|element_ident| {
+                    keyword(
+                        "items",
+                        quote! { g.subschema_for::<#element_ident>().to_value() },
+                    )
+                });
+                [
+                    Some(keyword("type", value("array".into()))),
+                    Some(keyword("prefixItems", array(&fields))),
+                    items,
+                    Some(keyword("minItems", value(count(*min)))),
+                    max.map(|max| keyword("maxItems", value(count(max)))),
+                ]
+                .into_iter()
+                .flatten()
+                .collect()
+            }
+
+            Attribute::StringLength { min, max } => [
+                min.map(|min| keyword("minLength", value(count(min)))),
+                max.map(|max| keyword("maxLength", value(count(max)))),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+
+            Attribute::Patterns(patterns) => match patterns {
+                [] => Vec::new(),
+
+                // As under 0.8, a single pattern is the `pattern` keyword.
+                [solo] => vec![keyword("pattern", value(solo.as_str().into()))],
+
+                // As under 0.8, each of several patterns is a subschema of
+                // an `allOf`.
+                many => {
+                    let subschemas = many
+                        .iter()
+                        .map(|pattern| serde_json::json!({ "pattern": pattern }))
+                        .collect::<Vec<_>>();
+                    vec![keyword("allOf", value(subschemas.into()))]
+                }
+            },
+
+            Attribute::ArrayLength { min, max } => [
+                min.map(|min| keyword("minItems", value(count(min)))),
+                max.map(|max| keyword("maxItems", value(count(max)))),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+
+            // A bound that fits a `serde_json::Number` is reported exactly;
+            // one past `u64::MAX` or below `i64::MIN` is reported as the
+            // nearest `f64`, as it is under 0.8.
+            Attribute::Integer {
+                min,
+                max,
+                multiple_of,
+            } => [
+                min.map(|min| keyword("minimum", value(signed(min)))),
+                max.map(|max| keyword("maximum", value(signed(max)))),
+                multiple_of.map(|multiple_of| keyword("multipleOf", value(unsigned(multiple_of)))),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+
+            Attribute::Float {
+                min,
+                max,
+                multiple_of,
+            } => [
+                min.map(|bound| match bound {
+                    FloatConstraint::Inclusive(min) => keyword("minimum", value(min.into())),
+                    FloatConstraint::Exclusive(min) => {
+                        keyword("exclusiveMinimum", value(min.into()))
+                    }
+                }),
+                max.map(|bound| match bound {
+                    FloatConstraint::Inclusive(max) => keyword("maximum", value(max.into())),
+                    FloatConstraint::Exclusive(max) => {
+                        keyword("exclusiveMaximum", value(max.into()))
+                    }
+                }),
+                multiple_of.map(|multiple_of| keyword("multipleOf", value(multiple_of.into()))),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+
+            Attribute::Allow(values) => vec![keyword("enum", array(values))],
+
+            Attribute::Deny(values) => {
+                let enum_values = array(values);
+                vec![keyword(
+                    "not",
+                    quote! {
+                        #serde_json::Value::Object(
+                            #serde_json::Map::from_iter([
+                                ("enum".to_string(), #enum_values)
+                            ])
+                        )
+                    },
+                )]
+            }
+
+            // The stored schema is reported keyword by keyword, as supplied.
+            // No keyword is checked against the 2020-12 vocabulary.
+            Attribute::Fragment(schema) => match schema {
+                serde_json::Value::Object(map) => map
+                    .iter()
+                    // A `$schema` naming draft-07 is dropped, since the
+                    // reported document declares its draft at the root.
+                    .filter(|(key, _)| *key != "$schema")
+                    .map(|(key, keyword_value)| keyword(key, value(keyword_value.clone())))
+                    .collect(),
+                // `true` is the empty object; `false` is the schema nothing
+                // satisfies.
+                serde_json::Value::Bool(true) => Vec::new(),
+                serde_json::Value::Bool(false) => {
+                    vec![keyword("not", value(serde_json::json!({})))]
+                }
+                _ => unreachable!("check_constraints compiled the schema, an object or a boolean"),
+            },
+        };
+        if !inserts.is_empty() {
+            out.crate_path(GeneratedCrate::SerdeJson);
+        }
+        Rendered::Inserts(inserts)
+    }
+}
+
+/// A length or item count as schemars 1.x reports it.
+fn count(count: usize) -> serde_json::Value {
+    (count as u64).into()
+}
+
+/// A signed integer bound as schemars 1.x reports it.
+fn signed(bound: i128) -> serde_json::Value {
+    serde_json::Number::from_i128(bound)
+        .map(serde_json::Value::Number)
+        .unwrap_or_else(|| (bound as f64).into())
+}
+
+/// An unsigned integer bound as schemars 1.x reports it.
+fn unsigned(bound: u128) -> serde_json::Value {
+    serde_json::Number::from_u128(bound)
+        .map(serde_json::Value::Number)
+        .unwrap_or_else(|| (bound as f64).into())
 }
 
 /// A length or item count as schemars 0.8 reports it: a `u32`, so a bound
