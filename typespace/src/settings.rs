@@ -4,7 +4,6 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
 use strum::IntoEnumIterator;
 
 use crate::{TraitProvision, TypespaceTrait, TypespaceTraitSet};
@@ -473,59 +472,7 @@ impl Settings {
 /// one expression with [`ContainerType::new`] and
 /// [`with_provisions`](Self::with_provisions), rather than building it
 /// up one [`with_provision`](Self::with_provision) call at a time.
-///
-/// # Deserializing a declaration
-///
-/// A `ContainerType` deserializes from a map, so a consumer that reads
-/// its settings from a file states container declarations there rather
-/// than in code. Keys are kebab-case and unknown keys are rejected.
-///
-/// A declaration takes one of two forms. It names the preset it
-/// behaves as with `like`, and every other key adjusts that preset; or
-/// it states its own `path` and `obligations`, and claims only what
-/// rendering assumes. Naming neither is an error, as is stating a
-/// `path` without `obligations`.
-///
-/// | key | | |
-/// |---|---|---|
-/// | `like` | the preset to start from | `btree-map`, `hash-map`, `vec`, `option`, `btree-set`, `hash-set` |
-/// | `path` | the path the container renders as | any Rust type path |
-/// | `obligations` | what it demands of each parameter, in order | a list of trait lists |
-/// | `provides` | per-trait answers, replacing the preset's | a map of trait to answer |
-///
-/// Trait names are kebab-case: `from-str`, `partial-eq`, `json-schema`
-/// and so on. A `provides` answer is `always`, `never`, `if-parameters`,
-/// or `unknown`; see [`crate::TraitProvision`]. Any
-/// trait `provides` leaves out keeps whatever the preset said, or, for
-/// the `path` form, whatever rendering assumes.
-///
-/// An ordered map at another path, adjusting the preset:
-///
-/// ```
-/// # use typespace::settings::ContainerType;
-/// let declared = serde_json::from_str::<ContainerType>(
-///     r#"{
-///         "like": "btree-map",
-///         "path": "::im::OrdMap",
-///         "obligations": [["ord", "clone"], ["clone"]],
-///         "provides": { "hash": "never" }
-///     }"#,
-/// )
-/// .unwrap();
-/// ```
-///
-/// A container with no matching preset, stating its own path and what
-/// it demands of its one parameter:
-///
-/// ```
-/// # use typespace::settings::ContainerType;
-/// let declared = serde_json::from_str::<ContainerType>(
-///     r#"{ "path": "::im::Vector", "obligations": [["clone"]] }"#,
-/// )
-/// .unwrap();
-/// ```
-#[derive(Clone, Deserialize)]
-#[serde(try_from = "ContainerTypeRepr")]
+#[derive(Clone)]
 pub struct ContainerType {
     /// The path the container renders as.
     path: syn::Type,
@@ -761,15 +708,6 @@ impl ContainerType {
         self
     }
 
-    /// Merge per-trait overrides into the table, for deserialization.
-    fn with_provision_overrides(
-        mut self,
-        provides: BTreeMap<TypespaceTrait, TraitProvision>,
-    ) -> Self {
-        self.provisions = self.provisions.overridden(provides);
-        self
-    }
-
     /// The path to render under the configured [`Std`] syntax.
     pub(crate) fn rendered_path(&self, std: &Std) -> &syn::Type {
         match (std, &self.prelude_path) {
@@ -865,100 +803,8 @@ impl std::fmt::Debug for ContainerType {
     }
 }
 
-/// The deserialized form of [`ContainerType`].
-///
-/// A declaration names the preset it behaves as, in which case every
-/// other key adjusts that preset, or states its own `path` and
-/// `obligations` and claims only what rendering assumes.
-#[derive(Deserialize)]
-#[serde(rename_all = "kebab-case", deny_unknown_fields)]
-struct ContainerTypeRepr {
-    /// The preset the container starts from.
-    #[serde(default)]
-    like: Option<ContainerKind>,
-    /// The path the container renders as, replacing the preset's.
-    #[serde(default)]
-    path: Option<String>,
-    /// What the container demands of each parameter, replacing the
-    /// preset's.
-    #[serde(default)]
-    obligations: Option<Vec<TypespaceTraitSet>>,
-    /// Per-trait answers replacing the preset's.
-    #[serde(default)]
-    provides: BTreeMap<TypespaceTrait, TraitProvision>,
-}
-
-/// The [`ContainerType`] presets, by name.
-#[derive(Deserialize)]
-#[serde(rename_all = "kebab-case")]
-enum ContainerKind {
-    BtreeMap,
-    HashMap,
-    Vec,
-    Option,
-    BtreeSet,
-    HashSet,
-}
-
-impl ContainerKind {
-    /// The declaration this name selects.
-    fn preset(&self) -> ContainerType {
-        match self {
-            Self::BtreeMap => ContainerType::btree_map(),
-            Self::HashMap => ContainerType::hash_map(),
-            Self::Vec => ContainerType::vec(),
-            Self::Option => ContainerType::option(),
-            Self::BtreeSet => ContainerType::btree_set(),
-            Self::HashSet => ContainerType::hash_set(),
-        }
-    }
-}
-
-impl TryFrom<ContainerTypeRepr> for ContainerType {
-    type Error = String;
-
-    fn try_from(repr: ContainerTypeRepr) -> Result<Self, Self::Error> {
-        let ContainerTypeRepr {
-            like,
-            path,
-            obligations,
-            provides,
-        } = repr;
-
-        let path = path
-            .map(|path| {
-                syn::parse_str::<syn::Type>(&path)
-                    .map_err(|err| format!("invalid container type {path:?}: {err}"))
-            })
-            .transpose()?;
-
-        let declared = match (like, path, obligations) {
-            (Some(chosen), path, obligations) => {
-                let with_path = match path {
-                    Some(path) => chosen.preset().with_parsed_path(path),
-                    None => chosen.preset(),
-                };
-                match obligations {
-                    Some(obligations) => with_path.with_obligations(obligations),
-                    None => with_path,
-                }
-            }
-            (None, Some(path), Some(obligations)) => Self::opaque(path, obligations),
-            (None, _, _) => {
-                return Err("a container declaration states the preset it behaves \
-                            as with `like`, or states its own `path` and \
-                            `obligations`"
-                    .to_string());
-            }
-        };
-
-        Ok(declared.with_provision_overrides(provides))
-    }
-}
-
-// [`TraitProvision`] (the answer a `provides` entry holds for one
-// trait) lives at the crate root: a `Native` states it too, not just a
-// `ContainerType`.
+// [`TraitProvision`] lives at the crate root: a `Native` states it too, not
+// just a `ContainerType`.
 
 /// One [`TraitProvision`] for every trait typespace tracks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1013,16 +859,6 @@ impl ProvisionTable {
             .iter()
             .map(|(trait_, provision)| (*trait_, *provision))
     }
-
-    /// Apply the per-trait entries of a deserialized declaration.
-    fn overridden(self, provides: BTreeMap<TypespaceTrait, TraitProvision>) -> Self {
-        provides
-            .into_iter()
-            .fold(self, |mut table, (trait_, provision)| {
-                table.set(trait_, provision);
-                table
-            })
-    }
 }
 
 /// A trait for which `typespace` has no special handling.
@@ -1031,8 +867,7 @@ impl ProvisionTable {
 /// `typespace` models that the derive requires of the type; they are required
 /// alongside it, so a type that cannot satisfy one fails finalization naming
 /// the derive rather than failing the consumer's build.
-#[derive(Clone, Deserialize)]
-#[serde(try_from = "String")]
+#[derive(Clone)]
 pub struct ForeignTrait {
     path: syn::Path,
     bounds: TypespaceTraitSet,
@@ -1106,20 +941,6 @@ impl ForeignTrait {
             .map(|segment| segment.to_token_stream().to_string())
             .collect::<Vec<_>>();
         format!("{leading}{}", segments.join("::"))
-    }
-}
-
-impl TryFrom<String> for ForeignTrait {
-    type Error = String;
-
-    fn try_from(text: String) -> Result<Self, Self::Error> {
-        match TraitSpec::parse(&text).map_err(|err| err.to_string())? {
-            TraitSpec::Foreign(derive) => Ok(derive),
-            TraitSpec::Known(trait_) => Err(format!(
-                "`{trait_}` is a trait typespace models; list it under \
-                 `required_traits` rather than `extra_derives`"
-            )),
-        }
     }
 }
 
@@ -1220,8 +1041,7 @@ pub struct InvalidTraitSpec {
 /// Specify the syntax used to render types in the `std` crate's
 /// prelude. Types outside the prelude, such as
 /// `std::collections::BTreeMap`, are always fully qualified.
-#[derive(Debug, Default, Clone, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub enum Std {
     /// Fully qualify prelude types: `Option` renders as
     /// `::std::option::Option`.
@@ -1237,8 +1057,7 @@ pub enum Std {
 // One of these lives in each Settings; boxing CustomType's declaration
 // to shrink the enum would tax every construction site instead.
 #[allow(clippy::large_enum_variant)]
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Debug, Clone, Default)]
 pub enum OptionalNullable {
     /// Model `null` and `optional` as equivalent by using the
     /// `std::option::Option<T>` type. Skip serialization of `None` values.
@@ -1273,8 +1092,7 @@ pub enum OptionalNullable {
 
 /// Specify the modeling of container (`Vec`, `Set`, `Map`) fields that may
 /// be absent.
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Debug, Clone, Default)]
 pub enum OptionalContainer {
     #[default]
     /// Model an absent container as an empty container. This is the default.
@@ -1285,8 +1103,7 @@ pub enum OptionalContainer {
 }
 
 /// Specify the modeling of unit (`()`) fields that may be absent.
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Debug, Clone, Default)]
 pub enum OptionalUnit {
     #[default]
     /// Model an absent unit field as `()`. This is the default.
@@ -1304,28 +1121,22 @@ pub enum OptionalUnit {
 /// [`Settings::with_crate_path`] overrides the path a crate renders
 /// under; the canonical paths are `::serde`, `::serde_json`,
 /// `::schemars`, `::json_serde`, and `::regress`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum GeneratedCrate {
     /// Trait paths in derive lists and hand-written serde impls.
-    #[serde(rename = "serde")]
     Serde,
     /// `Value` and `Map`, and runtime construction of default values.
-    #[serde(rename = "serde_json")]
     SerdeJson,
     /// The `JsonSchema` trait and hand-written schema impls.
-    #[serde(rename = "schemars")]
     Schemars,
     /// Wire-fidelity helpers: `Absent`, `Never`, the flatten adapters,
     /// and the optional-property deserializers.
-    #[serde(rename = "json-serde")]
     JsonSerde,
     /// Pattern validation in constrained string newtypes.
-    #[serde(rename = "regress")]
     Regress,
     /// The `jsonschema` crate, which validates a newtype's JSON Schema
     /// constraint at runtime.
-    #[serde(rename = "jsonschema")]
     Jsonschema,
 }
 
@@ -1371,11 +1182,9 @@ impl GeneratedCrate {
 /// Overriding paths for the crates generated code references, keyed by
 /// [`GeneratedCrate`].
 ///
-/// Deserializes from a map of crate to path, e.g.
-/// `{ "json-serde": "::my_sdk::json_serde" }`. A crate with no entry
-/// renders under its canonical path.
-#[derive(Default, Clone, Deserialize)]
-#[serde(try_from = "BTreeMap<GeneratedCrate, String>")]
+/// A crate with no entry renders under its canonical path. Set an entry with
+/// [`Settings::with_crate_path`].
+#[derive(Default, Clone)]
 pub struct CratePaths(BTreeMap<GeneratedCrate, syn::Path>);
 
 // `syn::Path` implements `Debug` only under syn's `extra-traits`
@@ -1437,19 +1246,6 @@ impl CratePaths {
             Some(path) => plain_path_text(path).expect("crate paths are plain by construction"),
             None => krate.canonical_text().to_string(),
         }
-    }
-}
-
-impl TryFrom<BTreeMap<GeneratedCrate, String>> for CratePaths {
-    type Error = String;
-
-    fn try_from(paths: BTreeMap<GeneratedCrate, String>) -> Result<Self, Self::Error> {
-        Ok(Self(
-            paths
-                .into_iter()
-                .map(|(krate, path)| Ok((krate, parse_plain_path(&path)?)))
-                .collect::<Result<_, String>>()?,
-        ))
     }
 }
 

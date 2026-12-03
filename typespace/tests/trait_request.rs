@@ -227,12 +227,15 @@ fn a_bounded_foreign_derive_conflicts_naming_the_derive() {
     );
 }
 
-/// Configuration data lists foreign derives as text, read through `parse`.
+/// A foreign derive added to the settings carries the bounds it was given.
 #[test]
-fn foreign_derives_deserialize() {
-    let derives =
-        serde_json::from_str::<Vec<ForeignTrait>>(&format!(r#"["{FOREIGN}", "{FOREIGN}: Ord"]"#))
-            .unwrap();
+fn a_foreign_derive_carries_its_bounds() {
+    let derives = [
+        ForeignTrait::new(FOREIGN).unwrap(),
+        ForeignTrait::new(FOREIGN)
+            .unwrap()
+            .requires([TypespaceTrait::Ord]),
+    ];
     let settings = derives
         .into_iter()
         .fold(Settings::minimal(), Settings::with_derive);
@@ -243,9 +246,4 @@ fn foreign_derives_deserialize() {
             .bounds()
             .contains(&TypespaceTrait::Ord)
     );
-
-    serde_json::from_str::<ForeignTrait>(r#""Hash""#).unwrap_err();
-    let bare = serde_json::from_str::<ForeignTrait>(r#""Deftly""#).unwrap();
-    assert_eq!(path_of(&bare), "Deftly");
-    serde_json::from_str::<ForeignTrait>(&format!(r#""{FOREIGN}: Deftly""#)).unwrap_err();
 }
