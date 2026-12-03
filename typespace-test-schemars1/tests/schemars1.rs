@@ -8,6 +8,7 @@
 // name the generated code uses.
 extern crate schemars1 as schemars;
 
+use typespace::error::{Error, OffenderReason};
 use typespace::{TypespaceTrait, no_cycles, settings::Settings};
 use typespace_test_macro::{check_and_include, typespace_builder};
 
@@ -256,11 +257,11 @@ fn value_lists() {
     }
 }
 
-// A newtype constrained by a JSON schema reports the `allOf` of the inner
-// type's subschema and the stored schema, keyword by keyword as supplied,
-// less its `$schema`.
+// A newtype constrained by a JSON schema cannot ask for the 1.x trait: the
+// constraint is written in draft-07 and the impl would report a 2020-12
+// document. Finalize refuses the pairing rather than report it wrong.
 #[test]
-fn json_schema_constraint() {
+fn json_schema_constraint_is_refused() {
     let builder = typespace_builder!(settings(), {
         struct Coords {
             x: i64,
@@ -278,31 +279,14 @@ fn json_schema_constraint() {
         }]
         struct EvenCoords(Coords);
     });
-    let ts = builder.finalize(no_cycles).unwrap();
-
-    #[check_and_include(
-        "tests/output/json_schema_constraint.rs",
-        ts.to_codespace().into_stream()
-    )]
-    fn inner() {
-        let schema = schema_of!(import::EvenCoords);
-        let all_of = schema["allOf"].as_array().unwrap();
-        assert_eq!(all_of.len(), 2);
-        assert_eq!(all_of[0]["$ref"], serde_json::json!("#/$defs/Coords"));
-        assert_eq!(
-            all_of[1],
-            serde_json::json!({
-                "type": "object",
-                "properties": {
-                    "x": { "type": "integer", "multipleOf": 2 },
-                    "y": { "type": "integer" },
-                },
-                "required": ["x", "y"],
-            })
-        );
-
-        // The constraint itself still holds at runtime.
-        assert!(import::EvenCoords::try_from(import::Coords { x: 2, y: 5 }).is_ok());
-        assert!(import::EvenCoords::try_from(import::Coords { x: 3, y: 5 }).is_err());
-    }
+    let Err(Error::TraitConflicts { conflicts }) = builder.finalize(no_cycles) else {
+        panic!("expected finalize to refuse the 1.x trait on a schema constraint");
+    };
+    assert_eq!(conflicts.len(), 1);
+    assert_eq!(conflicts[0].offender, "EvenCoords");
+    assert_eq!(conflicts[0].required, TypespaceTrait::JsonSchema);
+    assert!(matches!(
+        conflicts[0].reason,
+        OffenderReason::SchemaConstraintUnderSchemars1
+    ));
 }

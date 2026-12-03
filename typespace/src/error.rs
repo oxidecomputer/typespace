@@ -636,6 +636,13 @@ impl<Id: std::fmt::Display> std::fmt::Display for TraitConflict<Id> {
                  `FromStr` would try the variants in order, and the \
                  payload of its variant `{variant}` parses every string"
             )?,
+            OffenderReason::SchemaConstraintUnderSchemars1 => write!(
+                f,
+                "the newtype with id `{offender}` cannot implement the \
+                 required trait `{required}`: its JSON schema constraint is \
+                 written in draft-07 and a schemars 1.x impl reports a \
+                 2020-12 document; typespace does not translate between them"
+            )?,
             OffenderReason::SchemaKeyword { keyword } => write!(
                 f,
                 "the newtype with id `{offender}` cannot implement the \
@@ -907,6 +914,13 @@ pub enum OffenderReason {
         /// The number of fixed fields before the rest.
         fixed: usize,
     },
+
+    /// A newtype constrained by a JSON schema asked for `JsonSchema`
+    /// (schemars 1.x). The constraint is written in draft-07 and the 1.x
+    /// impl reports a 2020-12 document, and typespace does not yet
+    /// translate between them. Ask the type for `JsonSchema08`, or do not
+    /// ask it for `JsonSchema`.
+    SchemaConstraintUnderSchemars1,
 }
 
 /// The subject of an [`Error::InvalidFlatten`] message: the type, or the

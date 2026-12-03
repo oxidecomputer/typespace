@@ -28,6 +28,10 @@
   path
   `::schemars::JsonSchema` is read as `JsonSchema08`, which is what every
   derive written with it means.
+* A newtype with a JSON schema constraint cannot request `JsonSchema`
+  (schemars 1.x): the constraint is written in draft-07 and the 1.x impl
+  reports a 2020-12 document, which typespace does not translate between.
+  Finalize refuses the pairing; `JsonSchema08` works as before.
 * `GeneratedCrate::Schemars` is the schemars 1.x crate. Its canonical path is
   `::schemars`, as `Schemars08`'s is, so
   a typespace that requests both `JsonSchema` traits overrides at least one.

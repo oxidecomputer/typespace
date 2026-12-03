@@ -737,24 +737,11 @@ impl Attribute<'_> {
                 )]
             }
 
-            // The stored schema is reported keyword by keyword, as supplied.
-            // No keyword is checked against the 2020-12 vocabulary.
-            Attribute::Fragment(schema) => match schema {
-                serde_json::Value::Object(map) => map
-                    .iter()
-                    // A `$schema` naming draft-07 is dropped, since the
-                    // reported document declares its draft at the root.
-                    .filter(|(key, _)| *key != "$schema")
-                    .map(|(key, keyword_value)| keyword(key, value(keyword_value.clone())))
-                    .collect(),
-                // `true` is the empty object; `false` is the schema nothing
-                // satisfies.
-                serde_json::Value::Bool(true) => Vec::new(),
-                serde_json::Value::Bool(false) => {
-                    vec![keyword("not", value(serde_json::json!({})))]
-                }
-                _ => unreachable!("check_constraints compiled the schema, an object or a boolean"),
-            },
+            // The constraint is written in draft-07 and this impl reports a
+            // 2020-12 document; trait resolution refuses the pairing.
+            Attribute::Fragment(_) => unreachable!(
+                "finalize refuses the 1.x JsonSchema trait on a JSON schema constraint"
+            ),
         };
         if !inserts.is_empty() {
             out.crate_path(GeneratedCrate::SerdeJson);
