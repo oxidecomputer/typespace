@@ -1136,7 +1136,6 @@ pub enum GeneratedCrate {
     /// schemars 0.8: the `JsonSchema` trait and hand-written schema impls.
     Schemars08,
     /// schemars 1.x: the `JsonSchema` trait and hand-written schema impls.
-    #[serde(rename = "schemars")]
     Schemars,
     /// Wire-fidelity helpers: `Absent`, `Never`, the flatten adapters,
     /// and the optional-property deserializers.
