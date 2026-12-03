@@ -26,8 +26,8 @@ impl ::schemars::JsonSchema for Widget {
             array: Some(
                 Box::new(::schemars::schema::ArrayValidation {
                     items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
-                    max_items: Some(2u32),
                     min_items: Some(2u32),
+                    max_items: Some(2u32),
                     ..Default::default()
                 }),
             ),

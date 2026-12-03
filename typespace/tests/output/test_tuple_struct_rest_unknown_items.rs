@@ -65,8 +65,8 @@ impl ::schemars::JsonSchema for Constant {
                     additional_items: ::std::option::Option::Some(
                         ::std::boxed::Box::new(::schemars::schema::Schema::Bool(true)),
                     ),
-                    max_items: ::std::option::Option::Some(3u32),
                     min_items: ::std::option::Option::Some(3u32),
+                    max_items: ::std::option::Option::Some(3u32),
                     ..::std::default::Default::default()
                 }),
             ),

@@ -23,8 +23,8 @@ impl ::schemars::JsonSchema for Fixed {
                 Box::new(::schemars::schema::ArrayValidation {
                     items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
                     additional_items: Some(Box::new(g.subschema_for::<u32>())),
-                    max_items: Some(4u32),
                     min_items: Some(4u32),
+                    max_items: Some(4u32),
                     ..Default::default()
                 }),
             ),

@@ -113,7 +113,7 @@ impl ::schemars::JsonSchema for Terse {
                 ),
             )
             .unwrap();
-        ::schemars::schema::Schema::Object(::schemars::schema::SchemaObject {
+        ::schemars::schema::SchemaObject {
             subschemas: ::std::option::Option::Some(
                 ::std::boxed::Box::new(::schemars::schema::SubschemaValidation {
                     all_of: ::std::option::Option::Some(
@@ -123,7 +123,8 @@ impl ::schemars::JsonSchema for Terse {
                 }),
             ),
             ..::std::default::Default::default()
-        })
+        }
+            .into()
     }
 }
 /// Error types.

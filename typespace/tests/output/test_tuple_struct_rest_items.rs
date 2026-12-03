@@ -155,8 +155,8 @@ impl ::schemars::JsonSchema for Flags {
             array: Some(
                 Box::new(::schemars::schema::ArrayValidation {
                     items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
-                    max_items: Some(2u32),
                     min_items: Some(2u32),
+                    max_items: Some(2u32),
                     ..Default::default()
                 }),
             ),
@@ -236,8 +236,8 @@ impl ::schemars::JsonSchema for Nested {
                 Box::new(::schemars::schema::ArrayValidation {
                     items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
                     additional_items: Some(Box::new(g.subschema_for::<bool>())),
-                    max_items: Some(3u32),
                     min_items: Some(3u32),
+                    max_items: Some(3u32),
                     ..Default::default()
                 }),
             ),
@@ -316,8 +316,8 @@ impl ::schemars::JsonSchema for Pair {
                 Box::new(::schemars::schema::ArrayValidation {
                     items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
                     additional_items: Some(Box::new(g.subschema_for::<bool>())),
-                    max_items: Some(3u32),
                     min_items: Some(3u32),
+                    max_items: Some(3u32),
                     ..Default::default()
                 }),
             ),
@@ -633,8 +633,8 @@ impl ::schemars::JsonSchema for Twice {
                 Box::new(::schemars::schema::ArrayValidation {
                     items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
                     additional_items: Some(Box::new(g.subschema_for::<String>())),
-                    max_items: Some(3u32),
                     min_items: Some(3u32),
+                    max_items: Some(3u32),
                     ..Default::default()
                 }),
             ),

@@ -193,19 +193,18 @@ impl JsonSchemaImpl<'_> {
                 quote! {
                     let inner = g.subschema_for::<#inner_ident>();
                     let constraint = #constraint;
-                    #schemars::schema::Schema::Object(
-                        #schemars::schema::SchemaObject {
-                            subschemas: #some(
-                                #box_new(
-                                    #schemars::schema::SubschemaValidation {
-                                        all_of: #all_of,
-                                        ..#default_call
-                                    },
-                                ),
+                    #schemars::schema::SchemaObject {
+                        subschemas: #some(
+                            #box_new(
+                                #schemars::schema::SubschemaValidation {
+                                    all_of: #all_of,
+                                    ..#default_call
+                                },
                             ),
-                            ..#default_call
-                        },
-                    )
+                        ),
+                        ..#default_call
+                    }
+                    .into()
                 }
             }
 
@@ -313,13 +312,11 @@ impl Attribute<'_> {
                         )),
                     },
                 };
-                let min = *min as u32;
-                let min_items = quote! { min_items: #some(#min), };
-                let max_items = max
-                    .map(|max| {
-                        let max = max as u32;
-                        quote! { max_items: #some(#max), }
-                    })
+                let min_items = length_bound(Some(*min))
+                    .map(|min| quote! { min_items: #some(#min), })
+                    .unwrap_or_default();
+                let max_items = length_bound(*max)
+                    .map(|max| quote! { max_items: #some(#max), })
                     .unwrap_or_default();
                 Rendered::Fields {
                     prelude: quote! {
@@ -343,8 +340,8 @@ impl Attribute<'_> {
                                     #schemars::schema::SingleOrVec::Vec(fields)
                                 ),
                                 #additional_items
-                                #max_items
                                 #min_items
+                                #max_items
                                 ..#default_call
                             }
                         )),
@@ -353,14 +350,12 @@ impl Attribute<'_> {
             }
 
             Attribute::StringLength { min, max } => {
-                let min_length = min.map(|v| {
-                    let v = v as u32;
+                let min_length = length_bound(*min).map(|v| {
                     quote! {
                         schema.string().min_length = #some(#v);
                     }
                 });
-                let max_length = max.map(|v| {
-                    let v = v as u32;
+                let max_length = length_bound(*max).map(|v| {
                     quote! {
                         schema.string().max_length = #some(#v);
                     }
@@ -413,13 +408,11 @@ impl Attribute<'_> {
                 }
             }),
 
-            // schemars 0.8 represents an item count as a `u32`, so a bound
-            // past that has no reported form.
             Attribute::ArrayLength { min, max } => Rendered::Edits(
                 [(min, quote! { min_items }), (max, quote! { max_items })]
                     .into_iter()
                     .filter_map(|(bound, keyword)| {
-                        let count = u32::try_from((*bound)?).ok()?;
+                        let count = length_bound(*bound)?;
                         Some(quote! {
                             schema.array().#keyword =
                                 #some(#count);
@@ -510,6 +503,12 @@ impl Attribute<'_> {
             }
         }
     }
+}
+
+/// A length or item count as schemars 0.8 reports it: a `u32`, so a bound
+/// past `u32::MAX` has no reported form and is omitted.
+fn length_bound(bound: Option<usize>) -> Option<u32> {
+    u32::try_from(bound?).ok()
 }
 
 /// The keyword assignments an integer or float constraint reports in its
