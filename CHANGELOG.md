@@ -2,6 +2,9 @@
 
 ## Next
 
+* `Default` is no longer claimed for `::std::num::NonZero*` integers (because
+  they don't implement it)
+
 ## [0.1.4] - 2026-11-23
 
 * Lower the MSRV to 1.88: the newest compiler the crate itself needs (for

@@ -207,8 +207,9 @@ use strum::IntoEnumIterator;
 
 use crate::JsonValue;
 use crate::build::{
-    ContainedChild, Enum, NewtypeConstraints, NewtypeStruct, StructProperty, StructPropertyState,
-    TupleStruct, Type, TypeAlias, VariantDetails, all_named_types,
+    ContainedChild, Enum, NewtypeConstraints, NewtypeStruct, STD_NUM_NONZERO_PREFIX,
+    StructProperty, StructPropertyState, TupleStruct, Type, TypeAlias, VariantDetails,
+    all_named_types,
 };
 use crate::error::{Error, OffenderReason, PathStep, Relation, RequirementOrigin, TraitConflict};
 use crate::repr::PropertyRepr;
@@ -458,7 +459,11 @@ pub(crate) fn leaf_provides<Id>(
     settings: &Settings,
 ) -> Option<bool> {
     match ty {
-        // Integers and booleans implement every trait we track.
+        // NonZero* integers have no Default
+        Type::Integer(itype) if itype.starts_with(STD_NUM_NONZERO_PREFIX) => {
+            Some(trait_name != TypespaceTrait::Default)
+        }
+        // Primitive integers and booleans implement every trait we track.
         Type::Integer(_) | Type::Boolean => Some(true),
 
         // String implements every trait we track except Copy: an

@@ -5871,6 +5871,37 @@ fn test_render_constrained_newtype_array() {
     }
 }
 
+// A newtype over a `NonZero` integer does not derive `Default` even when
+// the settings desire it: `::std::num::NonZeroU64` has no `Default`.
+#[test]
+fn test_render_newtype_nonzero_without_default() {
+    let builder = typespace_builder!(
+        Settings::typical().with_desired_trait(TypespaceTrait::Default),
+        {
+            struct Holder(NonZeroU64);
+        }
+    );
+    let ts = builder.finalize(no_cycles).unwrap();
+    let out = common::codespace(&ts).into_stream();
+
+    let file = syn::parse2::<syn::File>(out.clone()).unwrap();
+    assert!(!common::derives_of(&file, "Holder").contains(&"Default".to_string()));
+
+    #[check_and_include("tests/output/test_render_newtype_nonzero_without_default.rs", out)]
+    fn inner() {
+        use import::*;
+
+        let holder = Holder::from(std::num::NonZeroU64::new(7).unwrap());
+        assert_eq!(holder.get(), 7);
+
+        let json = serde_json::to_string(&holder).unwrap();
+        assert_eq!(json, "7");
+        let back = serde_json::from_str::<Holder>(&json).unwrap();
+        assert_eq!(back.get(), 7);
+        serde_json::from_str::<Holder>("0").expect_err("zero is not a NonZeroU64");
+    }
+}
+
 // Integer constraints over the inner types they reach: a plain unsigned
 // integer, a signed one with a negative bound, a `NonZero` compared through
 // `get()`, and bounds that sit at the type's own limit (0 for `u8`, 1 for an
@@ -5878,9 +5909,8 @@ fn test_render_constrained_newtype_array() {
 // such bounds renders as an unconstrained newtype.
 #[test]
 fn test_render_constrained_newtype_integer() {
-    // Every trait Settings::maximal() asks for except Default:
-    // typespace answers for a Type::Integer as though it were a
-    // primitive, and ::std::num::NonZeroU32 has no Default to derive.
+    // Every trait Settings::maximal() asks for except Default, which
+    // ::std::num::NonZeroU32 does not implement.
     let settings = [
         TypespaceTrait::Display,
         TypespaceTrait::FromStr,
