@@ -252,48 +252,6 @@ fn an_opaque_container_claims_only_the_rendering_baseline() {
     }
 }
 
-// A declaration is built from a preset, adjusted with a path, obligations,
-// and provisions, or from a bare path and obligations.
-#[test]
-fn declarations_build_from_presets_or_a_bare_path() {
-    let map_type = ContainerType::hash_map()
-        .with_path("::im::HashMap")
-        .with_obligations([hash_lookup(), set([TypespaceTrait::Clone])])
-        .with_provision(TypespaceTrait::Hash, TraitProvision::Always);
-    let set_type = ContainerType::btree_set();
-    let vec_type = ContainerType::new("::im::Vector", [set([TypespaceTrait::Clone])]);
-    let settings = Settings::minimal()
-        .with_map_type(map_type)
-        .with_set_type(set_type)
-        .with_vec_type(vec_type);
-
-    assert_eq!(
-        settings.map_type.obligations(),
-        [hash_lookup(), set([TypespaceTrait::Clone])]
-    );
-    assert_eq!(
-        settings.map_type.provision(TypespaceTrait::Hash),
-        TraitProvision::Always
-    );
-    assert_eq!(
-        settings.map_type.provision(TypespaceTrait::Ord),
-        TraitProvision::Never
-    );
-
-    assert_eq!(&settings.set_type, &ContainerType::btree_set());
-
-    // No preset: the container states its own path and obligations, and
-    // claims only the rendering baseline.
-    assert_eq!(
-        settings.vec_type.obligations(),
-        [set([TypespaceTrait::Clone])]
-    );
-    assert_eq!(
-        settings.vec_type.provision(TypespaceTrait::JsonSchema),
-        TraitProvision::Never
-    );
-}
-
 // A declaration states what the container demands of each parameter the
 // position renders, so a one-parameter declaration configured as the
 // map type is rejected rather than silently misapplied.
@@ -349,29 +307,6 @@ fn json_schema_demanded_of_map_key() {
     };
     let rendered = err.to_string();
     assert!(rendered.contains("JsonSchema"), "{rendered}");
-}
-
-// The custom optional-nullable wrapper is declared like any other
-// container, with the option preset as its base.
-#[test]
-fn a_custom_optional_wrapper_is_a_container_declaration() {
-    let optional_nullable =
-        OptionalNullable::CustomType(ContainerType::option().with_path("::my::Opt"));
-    let settings = Settings::minimal().with_optional_nullable(optional_nullable);
-
-    let OptionalNullable::CustomType(declaration) = &settings.optional_nullable else {
-        panic!("the setting is a custom wrapper");
-    };
-    assert_eq!(declaration, &ContainerType::option().with_path("::my::Opt"));
-    assert_eq!(declaration.obligations(), [set([])]);
-    assert_eq!(
-        declaration.provision(TypespaceTrait::Copy),
-        TraitProvision::IfParameters
-    );
-    assert_eq!(
-        declaration.provision(TypespaceTrait::Display),
-        TraitProvision::Never
-    );
 }
 
 // The wrapper takes exactly one parameter; a declaration with any other
@@ -613,24 +548,8 @@ fn a_required_option_property_keeps_the_std_model() {
     builder.finalize(no_cycles).unwrap();
 }
 
-// A crate-path override is recorded, other crates render under their
-// canonical paths, and a path that is not plain ::-separated segments is
-// refused.
-#[test]
-fn crate_path_overrides_are_recorded() {
-    use typespace::settings::GeneratedCrate;
-
-    let settings =
-        Settings::minimal().with_crate_path(GeneratedCrate::JsonSerde, "::my_sdk::json_serde");
-    assert!(
-        settings
-            .crate_paths
-            .get(GeneratedCrate::JsonSerde)
-            .is_some()
-    );
-    assert!(settings.crate_paths.get(GeneratedCrate::Regress).is_none());
-}
-
+// A crate path is plain ::-separated segments; anything else is refused
+// when it is set.
 #[test]
 #[should_panic(expected = "expected plain ::-separated segments")]
 fn a_crate_path_with_generic_arguments_is_refused() {

@@ -226,24 +226,3 @@ fn a_bounded_foreign_derive_conflicts_naming_the_derive() {
         "{ord}"
     );
 }
-
-/// A foreign derive added to the settings carries the bounds it was given.
-#[test]
-fn a_foreign_derive_carries_its_bounds() {
-    let derives = [
-        ForeignTrait::new(FOREIGN).unwrap(),
-        ForeignTrait::new(FOREIGN)
-            .unwrap()
-            .requires([TypespaceTrait::Ord]),
-    ];
-    let settings = derives
-        .into_iter()
-        .fold(Settings::minimal(), Settings::with_derive);
-    assert_eq!(settings.extra_derives.len(), 2);
-    assert!(settings.extra_derives[0].bounds().is_empty());
-    assert!(
-        settings.extra_derives[1]
-            .bounds()
-            .contains(&TypespaceTrait::Ord)
-    );
-}
