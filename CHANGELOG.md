@@ -2,9 +2,8 @@
 
 ## Next
 
-* `Default` is not claimed for `::std::num::NonZero*` integers, which do not
-  implement it; a type holding one derives `Default` only when the type's own
-  rules grant it.
+* `Default` is no longer claimed for `::std::num::NonZero*` integers (because
+  they don't implement it)
 
 ## [0.1.4] - 2026-11-23
 

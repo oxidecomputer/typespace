@@ -459,12 +459,12 @@ pub(crate) fn leaf_provides<Id>(
     settings: &Settings,
 ) -> Option<bool> {
     match ty {
-        // Integers and booleans implement every trait we track, except
-        // that the ::std::num::NonZero* integers have no Default.
-        Type::Integer(itype) => Some(
-            trait_name != TypespaceTrait::Default || !itype.starts_with(STD_NUM_NONZERO_PREFIX),
-        ),
-        Type::Boolean => Some(true),
+        // NonZero* integers have no Default
+        Type::Integer(itype) if itype.starts_with(STD_NUM_NONZERO_PREFIX) => {
+            Some(trait_name != TypespaceTrait::Default)
+        }
+        // Primitive integers and booleans implement every trait we track.
+        Type::Integer(_) | Type::Boolean => Some(true),
 
         // String implements every trait we track except Copy: an
         // owned heap buffer can never be Copy.
