@@ -214,7 +214,10 @@ use crate::build::{
 use crate::error::{Error, OffenderReason, PathStep, Relation, RequirementOrigin, TraitConflict};
 use crate::repr::PropertyRepr;
 use crate::settings::{ContainerType, OptionalNullable, Settings, path_text};
-use crate::{ArrayElements, Obligation, TraitProvision, TypespaceTrait, TypespaceTraitSet};
+use crate::{
+    ArrayElements, Obligation, TraitProvision, Typespace, TypespaceBuilder, TypespaceTrait,
+    TypespaceTraitSet,
+};
 
 /// A contained child edge classified against the settings.
 ///
@@ -266,6 +269,102 @@ fn classify_edges<'a, Id: Clone + Ord + std::fmt::Debug + std::fmt::Display>(
             }
         })
         .collect()
+}
+
+/// Whether the type with `id` implements `trait_`.
+///
+/// A named type answers from the trait set resolution gave it.
+/// Everything else answers structurally, descending into children
+/// through [`unnamed_provides`], so a container's
+/// answer follows its elements and a native's follows its declaration.
+/// A type alias has no impl site of its own and forwards to its target.
+///
+/// `seen` holds the ids on the walk's current path; a revisit answers
+/// `false`, which keeps a cyclic graph terminating and is the
+/// pessimistic answer a cycle deserves.
+///
+/// The walk is private to this module. Finalize reaches it through
+/// [`TypespaceBuilder::has_trait`] and a finalized typespace through
+/// [`Typespace::has_trait`]; the renderer holds neither, so rendering
+/// reads only the trait sets resolution recorded.
+fn has_trait<Id>(
+    types: &BTreeMap<Id, Type<Id>>,
+    settings: &Settings,
+    id: &Id,
+    trait_: TypespaceTrait,
+    seen: &mut BTreeSet<Id>,
+) -> bool
+where
+    Id: Clone + Ord,
+{
+    if !seen.insert(id.clone()) {
+        return false;
+    }
+
+    let typ = types.get(id).unwrap();
+    let answer = match typ {
+        Type::Enum(e) => e
+            .common
+            .built
+            .as_ref()
+            .is_some_and(|b| b.traits.contains(&trait_)),
+        Type::Struct(s) => s
+            .common
+            .built
+            .as_ref()
+            .is_some_and(|b| b.traits.contains(&trait_)),
+        Type::NewtypeStruct(n) => n
+            .common
+            .built
+            .as_ref()
+            .is_some_and(|b| b.traits.contains(&trait_)),
+        Type::UnitStruct(u) => u
+            .common
+            .built
+            .as_ref()
+            .is_some_and(|b| b.traits.contains(&trait_)),
+        Type::TupleStruct(t) => t
+            .common
+            .built
+            .as_ref()
+            .is_some_and(|b| b.traits.contains(&trait_)),
+        // A type alias has no impl site of its own; its answer is
+        // entirely its target's, exactly as required resolution
+        // treats it (see `Feasibility::IfAllChildren`).
+        Type::TypeAlias(a) => has_trait(types, settings, &a.target, trait_, seen),
+        typ => unnamed_provides(typ, trait_, settings, &mut |child_id| {
+            has_trait(types, settings, child_id, trait_, seen)
+        }),
+    };
+    seen.remove(id);
+    answer
+}
+
+impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TypespaceBuilder<Id> {
+    /// Whether the type with `id` implements `trait_`, as resolution
+    /// stands; see [`has_trait`].
+    pub(crate) fn has_trait(&self, id: &Id, trait_: TypespaceTrait) -> bool {
+        has_trait(
+            &self.types,
+            &self.settings,
+            id,
+            trait_,
+            &mut BTreeSet::new(),
+        )
+    }
+}
+
+impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Typespace<Id> {
+    /// Whether the type with `id` implements `trait_`; see [`has_trait`].
+    pub(crate) fn has_trait(&self, id: &Id, trait_: TypespaceTrait) -> bool {
+        has_trait(
+            &self.types,
+            &self.settings,
+            id,
+            trait_,
+            &mut BTreeSet::new(),
+        )
+    }
 }
 
 /// Resolve the trait set for every named type in the graph.
@@ -1926,7 +2025,7 @@ fn desired_resolution<Id>(
             let mut all_traits = desired.clone();
             for t in TypespaceTrait::iter() {
                 if !all_traits.contains(&t)
-                    && crate::has_trait(types, settings, type_id, t, &mut BTreeSet::new())
+                    && has_trait(types, settings, type_id, t, &mut BTreeSet::new())
                 {
                     all_traits.add(t);
                 }

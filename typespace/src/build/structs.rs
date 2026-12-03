@@ -1,7 +1,7 @@
 // Copyright 2026 Oxide Computer Company
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::str::FromStr;
 
 use proc_macro2::{Literal, TokenStream};
@@ -12,10 +12,10 @@ use crate::error::{Error, NameAxis};
 use crate::json_schema::{Attribute, Base, JsonSchemaImpl};
 use crate::output::Outputspace;
 use crate::serde_attrs::SerdeDerives;
-use crate::settings::{GeneratedCrate, Settings};
+use crate::settings::GeneratedCrate;
 use crate::{
     ArrayElements, DefaultConstructor, RenderedStructProperty, TypespaceBuilder, TypespaceRenderer,
-    TypespaceTrait, has_trait,
+    TypespaceTrait,
 };
 
 /// A struct with named fields.
@@ -700,11 +700,12 @@ pub enum StructPropertySerde {
 /// Only `Optional` translates into an `Option<T>` type; the others are
 /// required in Rust. Conversely, only `Required` must be present during
 /// deserialization; the others may be omitted. Note that the rendering of an
-/// `Optional` field of certain types is affected by the value of [`Settings`]:
+/// `Optional` field of certain types is affected by the value of
+/// [`Settings`](crate::settings::Settings):
 ///
-/// - `Option` -- [`Settings::optional_nullable`]
-/// - `Vec`, `Set`, `Map` -- [`Settings::optional_container`]
-/// - `Unit` -- [`Settings::optional_unit`]
+/// - `Option` -- [`Settings::optional_nullable`](crate::settings::Settings::optional_nullable)
+/// - `Vec`, `Set`, `Map` -- [`Settings::optional_container`](crate::settings::Settings::optional_container)
+/// - `Unit` -- [`Settings::optional_unit`](crate::settings::Settings::optional_unit)
 ///
 /// A flattened property ignores these settings: it renders as its type, or as
 /// an `Option` of it when `Optional`.
@@ -712,7 +713,7 @@ pub enum StructPropertySerde {
 pub enum StructPropertyState {
     /// The field must be present.
     Required,
-    /// The field may be omitted; depending on [`Settings`] the absence of a
+    /// The field may be omitted; depending on [`Settings`](crate::settings::Settings) the absence of a
     /// value may or may not be distinguished from the type's default value.
     Optional,
     /// The field may be omitted; if it is, its value comes from the type's
@@ -1650,8 +1651,7 @@ impl<Id> NewtypeStruct<Id> {
     /// for a `u8` would render as `300_u8` which is invalid.
     pub(crate) fn check_constraints(
         &self,
-        types: &BTreeMap<Id, Type<Id>>,
-        settings: &Settings,
+        typespace: &TypespaceBuilder<Id>,
     ) -> Result<(), Error<Id>>
     where
         Id: Clone + Ord + std::fmt::Debug + std::fmt::Display,
@@ -1662,7 +1662,8 @@ impl<Id> NewtypeStruct<Id> {
             reason,
         };
 
-        let inner = types
+        let inner = typespace
+            .types
             .get(&self.inner)
             .expect("every reference resolves before this runs");
 
@@ -1678,16 +1679,7 @@ impl<Id> NewtypeStruct<Id> {
                 }
                 match inner {
                     Type::String => Ok(()),
-                    _ if has_trait(
-                        types,
-                        settings,
-                        &self.inner,
-                        TypespaceTrait::FromStr,
-                        &mut BTreeSet::new(),
-                    ) =>
-                    {
-                        Ok(())
-                    }
+                    _ if typespace.has_trait(&self.inner, TypespaceTrait::FromStr) => Ok(()),
                     _ => Err(invalid(
                         "string",
                         "the inner type is neither `String` nor `FromStr`".to_string(),

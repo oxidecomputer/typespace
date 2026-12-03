@@ -903,7 +903,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TypespaceBuilder<Id>
             // pattern against a `&str`, a length against a sequence, a bound
             // against a number. The inner type has to match.
             if let Type::NewtypeStruct(newtype) = typ {
-                newtype.check_constraints(&self.types, &self.settings)?;
+                newtype.check_constraints(self)?;
             }
 
             // A tuple struct's rest is appended to the tuple's array one
@@ -1047,7 +1047,8 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TypespaceBuilder<Id>
     /// Everything else--a sequence, a tuple, a tuple struct, a unit, a
     /// scalar--serializes as something other than an object and is
     /// refused. A cycle answers `false` on revisit, matching
-    /// [`has_trait`]: a type that reaches only itself reaches no object.
+    /// [`TypespaceBuilder::has_trait`]: a type that reaches only itself
+    /// reaches no object.
     fn flattens_as_object(&self, id: &Id, seen: &mut BTreeSet<Id>) -> bool {
         if !seen.insert(id.clone()) {
             return false;
@@ -2448,73 +2449,4 @@ impl TokenPrint for proc_macro2::TokenStream {
             .map(|tt| tt.to_string())
             .collect::<String>()
     }
-}
-
-/// Whether the type with `id` implements `trait_`.
-///
-/// A named type answers from the trait set resolution gave it.
-/// Everything else answers structurally, descending into children
-/// through [`trait_resolution::unnamed_provides`], so a container's
-/// answer follows its elements and a native's follows its declaration.
-/// A type alias has no impl site of its own and forwards to its target.
-///
-/// `seen` holds the ids on the walk's current path; a revisit answers
-/// `false`, which keeps a cyclic graph terminating and is the
-/// pessimistic answer a cycle deserves.
-///
-/// Both callers need this and neither can use the other's form:
-/// [`view::Type::has_impl`] asks it of a finalized typespace, and the
-/// desired phase asks it of a map mid-resolution, before any
-/// [`Typespace`] exists.
-pub(crate) fn has_trait<Id>(
-    types: &BTreeMap<Id, Type<Id>>,
-    settings: &Settings,
-    id: &Id,
-    trait_: TypespaceTrait,
-    seen: &mut BTreeSet<Id>,
-) -> bool
-where
-    Id: Clone + Ord,
-{
-    if !seen.insert(id.clone()) {
-        return false;
-    }
-
-    let typ = types.get(id).unwrap();
-    let answer = match typ {
-        build::Type::Enum(e) => e
-            .common
-            .built
-            .as_ref()
-            .is_some_and(|b| b.traits.contains(&trait_)),
-        build::Type::Struct(s) => s
-            .common
-            .built
-            .as_ref()
-            .is_some_and(|b| b.traits.contains(&trait_)),
-        build::Type::NewtypeStruct(n) => n
-            .common
-            .built
-            .as_ref()
-            .is_some_and(|b| b.traits.contains(&trait_)),
-        build::Type::UnitStruct(u) => u
-            .common
-            .built
-            .as_ref()
-            .is_some_and(|b| b.traits.contains(&trait_)),
-        build::Type::TupleStruct(t) => t
-            .common
-            .built
-            .as_ref()
-            .is_some_and(|b| b.traits.contains(&trait_)),
-        // A type alias has no impl site of its own; its answer is
-        // entirely its target's, exactly as required resolution
-        // treats it (see `Feasibility::IfAllChildren`).
-        build::Type::TypeAlias(a) => has_trait(types, settings, &a.target, trait_, seen),
-        typ => crate::trait_resolution::unnamed_provides(typ, trait_, settings, &mut |child_id| {
-            has_trait(types, settings, child_id, trait_, seen)
-        }),
-    };
-    seen.remove(id);
-    answer
 }

@@ -10,7 +10,6 @@
 //! and [`EnumVariant`] the finalized-view form of the same concept.
 
 use std::borrow::Cow;
-use std::collections::BTreeSet;
 
 use proc_macro2::TokenStream;
 
@@ -189,13 +188,7 @@ impl<'a, Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Type<'a, Id> {
     /// descending into each child through this same method; a type
     /// alias forwards to its target.
     pub fn has_impl(&self, trait_: TypespaceTrait) -> bool {
-        crate::has_trait(
-            &self.typespace.types,
-            &self.typespace.settings,
-            self.id,
-            trait_,
-            &mut BTreeSet::new(),
-        )
+        self.typespace.has_trait(self.id, trait_)
     }
 }
 
