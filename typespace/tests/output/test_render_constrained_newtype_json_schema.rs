@@ -67,15 +67,18 @@ impl ::schemars::JsonSchema for EvenCoords {
                 "{\"properties\":{\"x\":{\"multipleOf\":2,\"type\":\"integer\"},\"y\":{\"type\":\"integer\"}},\"required\":[\"x\",\"y\"],\"type\":\"object\"}",
             )
             .unwrap();
-        ::schemars::schema::Schema::Object(::schemars::schema::SchemaObject {
+        ::schemars::schema::SchemaObject {
             subschemas: ::std::option::Option::Some(
                 ::std::boxed::Box::new(::schemars::schema::SubschemaValidation {
-                    all_of: ::std::option::Option::Some(::std::vec![inner, constraint,]),
+                    all_of: ::std::option::Option::Some(
+                        [inner, constraint].into_iter().collect(),
+                    ),
                     ..::std::default::Default::default()
                 }),
             ),
             ..::std::default::Default::default()
-        })
+        }
+            .into()
     }
 }
 /// Error types.

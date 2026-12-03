@@ -8220,7 +8220,7 @@ fn test_tuple_struct_rest_cycles_through_a_box() {
 
     // The fixed field is still guaranteed; an unknown remainder count
     // leaves the upper end open.
-    assert!(rendered.contains("min_items : Some (1u32)"));
+    assert!(rendered.contains("min_items : :: std :: option :: Option :: Some (1u32)"));
     assert!(!rendered.contains("max_items"));
 }
 
@@ -8721,6 +8721,34 @@ fn json_schema_impls_follow_the_configured_schemars_path() {
         let count = my_schemars::schema_for!(import::Count).schema;
         let number = count.number.unwrap();
         assert_eq!((number.minimum, number.maximum), (Some(5.0), Some(100.0)));
+    }
+}
+
+// Every hand-written JsonSchema impl writes prelude items per the `Std`
+// setting. A constrained string edits the inner type's schema and a tuple
+// struct reports a schema of its own; both compile unqualified and report
+// their bounds.
+#[test]
+fn json_schema_impls_follow_the_std_setting() {
+    let settings = Settings::minimal()
+        .with_std(Std::Unqualified)
+        .with_required_trait(TypespaceTrait::JsonSchema);
+    let builder = typespace_builder!(settings, {
+        #[min_length = 1, max_length = 8]
+        struct Short(String);
+
+        struct Pair(String, u32);
+    });
+    let ts = builder.finalize(no_cycles).unwrap();
+    let out = common::codespace(&ts).into_stream();
+
+    #[check_and_include("tests/output/json_schema_impls_follow_the_std_setting.rs", out)]
+    fn inner() {
+        let short = schemars::schema_for!(import::Short).schema;
+        assert_eq!(short.string.unwrap().max_length, Some(8));
+
+        let pair = schemars::schema_for!(import::Pair).schema;
+        assert_eq!(pair.array.unwrap().min_items, Some(2));
     }
 }
 

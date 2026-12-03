@@ -1,6 +1,6 @@
 pub struct Fixed(pub u32, pub [u32; 3usize]);
 impl ::schemars::JsonSchema for Fixed {
-    fn schema_name() -> ::std::string::String {
+    fn schema_name() -> String {
         "Fixed".to_string()
     }
     fn json_schema(
@@ -9,28 +9,26 @@ impl ::schemars::JsonSchema for Fixed {
         let fields = [g.subschema_for::<u32>()].into_iter().collect();
         ::schemars::schema::SchemaObject {
             metadata: Some(
-                ::std::boxed::Box::new(::schemars::schema::Metadata {
+                Box::new(::schemars::schema::Metadata {
                     title: Some("Fixed".to_string()),
-                    ..::std::default::Default::default()
+                    ..Default::default()
                 }),
             ),
             instance_type: Some(
                 ::schemars::schema::SingleOrVec::Single(
-                    ::std::boxed::Box::new(::schemars::schema::InstanceType::Array),
+                    Box::new(::schemars::schema::InstanceType::Array),
                 ),
             ),
             array: Some(
-                ::std::boxed::Box::new(::schemars::schema::ArrayValidation {
+                Box::new(::schemars::schema::ArrayValidation {
                     items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
-                    additional_items: Some(
-                        ::std::boxed::Box::new(g.subschema_for::<u32>()),
-                    ),
-                    max_items: Some(4u32),
+                    additional_items: Some(Box::new(g.subschema_for::<u32>())),
                     min_items: Some(4u32),
-                    ..::std::default::Default::default()
+                    max_items: Some(4u32),
+                    ..Default::default()
                 }),
             ),
-            ..::std::default::Default::default()
+            ..Default::default()
         }
             .into()
     }

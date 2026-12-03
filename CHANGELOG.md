@@ -4,6 +4,9 @@
 
 * `Default` is no longer claimed for `::std::num::NonZero*` integers (because
   they don't implement it)
+* A string length or item count bound past `u32::MAX`, which schemars 0.8
+  cannot represent, is omitted from the `JsonSchema` impl rather than
+  truncated
 
 ## [0.1.4] - 2026-11-23
 

@@ -8,24 +8,26 @@ impl ::schemars::JsonSchema for Behind {
     ) -> ::schemars::schema::Schema {
         let fields = [g.subschema_for::<u32>()].into_iter().collect();
         ::schemars::schema::SchemaObject {
-            metadata: Some(
+            metadata: ::std::option::Option::Some(
                 ::std::boxed::Box::new(::schemars::schema::Metadata {
-                    title: Some("Behind".to_string()),
+                    title: ::std::option::Option::Some("Behind".to_string()),
                     ..::std::default::Default::default()
                 }),
             ),
-            instance_type: Some(
+            instance_type: ::std::option::Option::Some(
                 ::schemars::schema::SingleOrVec::Single(
                     ::std::boxed::Box::new(::schemars::schema::InstanceType::Array),
                 ),
             ),
-            array: Some(
+            array: ::std::option::Option::Some(
                 ::std::boxed::Box::new(::schemars::schema::ArrayValidation {
-                    items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
-                    additional_items: Some(
+                    items: ::std::option::Option::Some(
+                        ::schemars::schema::SingleOrVec::Vec(fields),
+                    ),
+                    additional_items: ::std::option::Option::Some(
                         ::std::boxed::Box::new(::schemars::schema::Schema::Bool(true)),
                     ),
-                    min_items: Some(1u32),
+                    min_items: ::std::option::Option::Some(1u32),
                     ..::std::default::Default::default()
                 }),
             ),
@@ -44,25 +46,27 @@ impl ::schemars::JsonSchema for Constant {
     ) -> ::schemars::schema::Schema {
         let fields = [g.subschema_for::<u32>()].into_iter().collect();
         ::schemars::schema::SchemaObject {
-            metadata: Some(
+            metadata: ::std::option::Option::Some(
                 ::std::boxed::Box::new(::schemars::schema::Metadata {
-                    title: Some("Constant".to_string()),
+                    title: ::std::option::Option::Some("Constant".to_string()),
                     ..::std::default::Default::default()
                 }),
             ),
-            instance_type: Some(
+            instance_type: ::std::option::Option::Some(
                 ::schemars::schema::SingleOrVec::Single(
                     ::std::boxed::Box::new(::schemars::schema::InstanceType::Array),
                 ),
             ),
-            array: Some(
+            array: ::std::option::Option::Some(
                 ::std::boxed::Box::new(::schemars::schema::ArrayValidation {
-                    items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
-                    additional_items: Some(
+                    items: ::std::option::Option::Some(
+                        ::schemars::schema::SingleOrVec::Vec(fields),
+                    ),
+                    additional_items: ::std::option::Option::Some(
                         ::std::boxed::Box::new(::schemars::schema::Schema::Bool(true)),
                     ),
-                    max_items: Some(3u32),
-                    min_items: Some(3u32),
+                    min_items: ::std::option::Option::Some(3u32),
+                    max_items: ::std::option::Option::Some(3u32),
                     ..::std::default::Default::default()
                 }),
             ),
@@ -81,24 +85,26 @@ impl ::schemars::JsonSchema for Elementless {
     ) -> ::schemars::schema::Schema {
         let fields = [g.subschema_for::<u32>()].into_iter().collect();
         ::schemars::schema::SchemaObject {
-            metadata: Some(
+            metadata: ::std::option::Option::Some(
                 ::std::boxed::Box::new(::schemars::schema::Metadata {
-                    title: Some("Elementless".to_string()),
+                    title: ::std::option::Option::Some("Elementless".to_string()),
                     ..::std::default::Default::default()
                 }),
             ),
-            instance_type: Some(
+            instance_type: ::std::option::Option::Some(
                 ::schemars::schema::SingleOrVec::Single(
                     ::std::boxed::Box::new(::schemars::schema::InstanceType::Array),
                 ),
             ),
-            array: Some(
+            array: ::std::option::Option::Some(
                 ::std::boxed::Box::new(::schemars::schema::ArrayValidation {
-                    items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
-                    additional_items: Some(
+                    items: ::std::option::Option::Some(
+                        ::schemars::schema::SingleOrVec::Vec(fields),
+                    ),
+                    additional_items: ::std::option::Option::Some(
                         ::std::boxed::Box::new(::schemars::schema::Schema::Bool(true)),
                     ),
-                    min_items: Some(1u32),
+                    min_items: ::std::option::Option::Some(1u32),
                     ..::std::default::Default::default()
                 }),
             ),

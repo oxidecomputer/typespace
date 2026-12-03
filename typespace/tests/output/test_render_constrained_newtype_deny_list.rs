@@ -21,18 +21,27 @@ impl ::std::convert::TryFrom<super::json_values::Value> for DeniedJson {
                     (
                         "a".to_string(),
                         super::json_values::Value::Array(
-                            vec![
-                                super::json_values::Value::Number(super::json_values::Number::from(-
-                                7i64)),
-                                super::json_values::Value::Number(super::json_values::Number::from(18446744073709551615u64)),
-                                super::json_values::Value::Number(super::json_values::Number::from_f64(1.5f64)
-                                .unwrap()), super::json_values::Value::String("quote\"\n"
-                                .to_string()), super::json_values::Value::Bool(true),
+                            [
+                                super::json_values::Value::Number(
+                                    super::json_values::Number::from(-7i64),
+                                ),
+                                super::json_values::Value::Number(
+                                    super::json_values::Number::from(18446744073709551615u64),
+                                ),
+                                super::json_values::Value::Number(
+                                    super::json_values::Number::from_f64(1.5f64).unwrap(),
+                                ),
+                                super::json_values::Value::String("quote\"\n".to_string()),
+                                super::json_values::Value::Bool(true),
                                 super::json_values::Value::Bool(false),
                                 super::json_values::Value::Null,
-                                super::json_values::Value::Object(super::json_values::Map::from_iter([])),
-                                super::json_values::Value::Array(vec![])
-                            ],
+                                super::json_values::Value::Object(
+                                    super::json_values::Map::from_iter([]),
+                                ),
+                                super::json_values::Value::Array([].into_iter().collect()),
+                            ]
+                                .into_iter()
+                                .collect(),
                         ),
                     ),
                 ]),
@@ -65,18 +74,27 @@ impl ::schemars::JsonSchema for DeniedJson {
                             (
                                 "a".to_string(),
                                 super::json_values::Value::Array(
-                                    vec![
-                                        super::json_values::Value::Number(super::json_values::Number::from(-
-                                        7i64)),
-                                        super::json_values::Value::Number(super::json_values::Number::from(18446744073709551615u64)),
-                                        super::json_values::Value::Number(super::json_values::Number::from_f64(1.5f64)
-                                        .unwrap()), super::json_values::Value::String("quote\"\n"
-                                        .to_string()), super::json_values::Value::Bool(true),
+                                    [
+                                        super::json_values::Value::Number(
+                                            super::json_values::Number::from(-7i64),
+                                        ),
+                                        super::json_values::Value::Number(
+                                            super::json_values::Number::from(18446744073709551615u64),
+                                        ),
+                                        super::json_values::Value::Number(
+                                            super::json_values::Number::from_f64(1.5f64).unwrap(),
+                                        ),
+                                        super::json_values::Value::String("quote\"\n".to_string()),
+                                        super::json_values::Value::Bool(true),
                                         super::json_values::Value::Bool(false),
                                         super::json_values::Value::Null,
-                                        super::json_values::Value::Object(super::json_values::Map::from_iter([])),
-                                        super::json_values::Value::Array(vec![])
-                                    ],
+                                        super::json_values::Value::Object(
+                                            super::json_values::Map::from_iter([]),
+                                        ),
+                                        super::json_values::Value::Array([].into_iter().collect()),
+                                    ]
+                                        .into_iter()
+                                        .collect(),
                                 ),
                             ),
                         ]),
@@ -87,7 +105,9 @@ impl ::schemars::JsonSchema for DeniedJson {
             ),
             ..::std::default::Default::default()
         };
-        schema.subschemas().not = Some(::std::boxed::Box::new(not.into()));
+        schema.subschemas().not = ::std::option::Option::Some(
+            ::std::boxed::Box::new(not.into()),
+        );
         schema.into()
     }
 }

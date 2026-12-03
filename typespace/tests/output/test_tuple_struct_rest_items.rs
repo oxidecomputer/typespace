@@ -45,7 +45,7 @@ impl<'de> ::serde::Deserialize<'de> for Aliased {
     }
 }
 impl ::schemars::JsonSchema for Aliased {
-    fn schema_name() -> ::std::string::String {
+    fn schema_name() -> String {
         "Aliased".to_string()
     }
     fn json_schema(
@@ -54,27 +54,25 @@ impl ::schemars::JsonSchema for Aliased {
         let fields = [g.subschema_for::<u32>()].into_iter().collect();
         ::schemars::schema::SchemaObject {
             metadata: Some(
-                ::std::boxed::Box::new(::schemars::schema::Metadata {
+                Box::new(::schemars::schema::Metadata {
                     title: Some("Aliased".to_string()),
-                    ..::std::default::Default::default()
+                    ..Default::default()
                 }),
             ),
             instance_type: Some(
                 ::schemars::schema::SingleOrVec::Single(
-                    ::std::boxed::Box::new(::schemars::schema::InstanceType::Array),
+                    Box::new(::schemars::schema::InstanceType::Array),
                 ),
             ),
             array: Some(
-                ::std::boxed::Box::new(::schemars::schema::ArrayValidation {
+                Box::new(::schemars::schema::ArrayValidation {
                     items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
-                    additional_items: Some(
-                        ::std::boxed::Box::new(g.subschema_for::<String>()),
-                    ),
+                    additional_items: Some(Box::new(g.subschema_for::<String>())),
                     min_items: Some(1u32),
-                    ..::std::default::Default::default()
+                    ..Default::default()
                 }),
             ),
-            ..::std::default::Default::default()
+            ..Default::default()
         }
             .into()
     }
@@ -133,7 +131,7 @@ impl<'de> ::serde::Deserialize<'de> for Flags {
     }
 }
 impl ::schemars::JsonSchema for Flags {
-    fn schema_name() -> ::std::string::String {
+    fn schema_name() -> String {
         "Flags".to_string()
     }
     fn json_schema(
@@ -144,25 +142,25 @@ impl ::schemars::JsonSchema for Flags {
             .collect();
         ::schemars::schema::SchemaObject {
             metadata: Some(
-                ::std::boxed::Box::new(::schemars::schema::Metadata {
+                Box::new(::schemars::schema::Metadata {
                     title: Some("Flags".to_string()),
-                    ..::std::default::Default::default()
+                    ..Default::default()
                 }),
             ),
             instance_type: Some(
                 ::schemars::schema::SingleOrVec::Single(
-                    ::std::boxed::Box::new(::schemars::schema::InstanceType::Array),
+                    Box::new(::schemars::schema::InstanceType::Array),
                 ),
             ),
             array: Some(
-                ::std::boxed::Box::new(::schemars::schema::ArrayValidation {
+                Box::new(::schemars::schema::ArrayValidation {
                     items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
-                    max_items: Some(2u32),
                     min_items: Some(2u32),
-                    ..::std::default::Default::default()
+                    max_items: Some(2u32),
+                    ..Default::default()
                 }),
             ),
-            ..::std::default::Default::default()
+            ..Default::default()
         }
             .into()
     }
@@ -215,7 +213,7 @@ impl<'de> ::serde::Deserialize<'de> for Nested {
     }
 }
 impl ::schemars::JsonSchema for Nested {
-    fn schema_name() -> ::std::string::String {
+    fn schema_name() -> String {
         "Nested".to_string()
     }
     fn json_schema(
@@ -224,28 +222,26 @@ impl ::schemars::JsonSchema for Nested {
         let fields = [g.subschema_for::<u32>()].into_iter().collect();
         ::schemars::schema::SchemaObject {
             metadata: Some(
-                ::std::boxed::Box::new(::schemars::schema::Metadata {
+                Box::new(::schemars::schema::Metadata {
                     title: Some("Nested".to_string()),
-                    ..::std::default::Default::default()
+                    ..Default::default()
                 }),
             ),
             instance_type: Some(
                 ::schemars::schema::SingleOrVec::Single(
-                    ::std::boxed::Box::new(::schemars::schema::InstanceType::Array),
+                    Box::new(::schemars::schema::InstanceType::Array),
                 ),
             ),
             array: Some(
-                ::std::boxed::Box::new(::schemars::schema::ArrayValidation {
+                Box::new(::schemars::schema::ArrayValidation {
                     items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
-                    additional_items: Some(
-                        ::std::boxed::Box::new(g.subschema_for::<bool>()),
-                    ),
-                    max_items: Some(3u32),
+                    additional_items: Some(Box::new(g.subschema_for::<bool>())),
                     min_items: Some(3u32),
-                    ..::std::default::Default::default()
+                    max_items: Some(3u32),
+                    ..Default::default()
                 }),
             ),
-            ..::std::default::Default::default()
+            ..Default::default()
         }
             .into()
     }
@@ -297,7 +293,7 @@ impl<'de> ::serde::Deserialize<'de> for Pair {
     }
 }
 impl ::schemars::JsonSchema for Pair {
-    fn schema_name() -> ::std::string::String {
+    fn schema_name() -> String {
         "Pair".to_string()
     }
     fn json_schema(
@@ -306,28 +302,26 @@ impl ::schemars::JsonSchema for Pair {
         let fields = [g.subschema_for::<u32>()].into_iter().collect();
         ::schemars::schema::SchemaObject {
             metadata: Some(
-                ::std::boxed::Box::new(::schemars::schema::Metadata {
+                Box::new(::schemars::schema::Metadata {
                     title: Some("Pair".to_string()),
-                    ..::std::default::Default::default()
+                    ..Default::default()
                 }),
             ),
             instance_type: Some(
                 ::schemars::schema::SingleOrVec::Single(
-                    ::std::boxed::Box::new(::schemars::schema::InstanceType::Array),
+                    Box::new(::schemars::schema::InstanceType::Array),
                 ),
             ),
             array: Some(
-                ::std::boxed::Box::new(::schemars::schema::ArrayValidation {
+                Box::new(::schemars::schema::ArrayValidation {
                     items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
-                    additional_items: Some(
-                        ::std::boxed::Box::new(g.subschema_for::<bool>()),
-                    ),
-                    max_items: Some(3u32),
+                    additional_items: Some(Box::new(g.subschema_for::<bool>())),
                     min_items: Some(3u32),
-                    ..::std::default::Default::default()
+                    max_items: Some(3u32),
+                    ..Default::default()
                 }),
             ),
-            ..::std::default::Default::default()
+            ..Default::default()
         }
             .into()
     }
@@ -379,7 +373,7 @@ impl<'de> ::serde::Deserialize<'de> for Referenced {
     }
 }
 impl ::schemars::JsonSchema for Referenced {
-    fn schema_name() -> ::std::string::String {
+    fn schema_name() -> String {
         "Referenced".to_string()
     }
     fn json_schema(
@@ -388,27 +382,25 @@ impl ::schemars::JsonSchema for Referenced {
         let fields = [g.subschema_for::<u32>()].into_iter().collect();
         ::schemars::schema::SchemaObject {
             metadata: Some(
-                ::std::boxed::Box::new(::schemars::schema::Metadata {
+                Box::new(::schemars::schema::Metadata {
                     title: Some("Referenced".to_string()),
-                    ..::std::default::Default::default()
+                    ..Default::default()
                 }),
             ),
             instance_type: Some(
                 ::schemars::schema::SingleOrVec::Single(
-                    ::std::boxed::Box::new(::schemars::schema::InstanceType::Array),
+                    Box::new(::schemars::schema::InstanceType::Array),
                 ),
             ),
             array: Some(
-                ::std::boxed::Box::new(::schemars::schema::ArrayValidation {
+                Box::new(::schemars::schema::ArrayValidation {
                     items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
-                    additional_items: Some(
-                        ::std::boxed::Box::new(g.subschema_for::<Element>()),
-                    ),
+                    additional_items: Some(Box::new(g.subschema_for::<Element>())),
                     min_items: Some(1u32),
-                    ..::std::default::Default::default()
+                    ..Default::default()
                 }),
             ),
-            ..::std::default::Default::default()
+            ..Default::default()
         }
             .into()
     }
@@ -460,7 +452,7 @@ impl<'de> ::serde::Deserialize<'de> for Rows {
     }
 }
 impl ::schemars::JsonSchema for Rows {
-    fn schema_name() -> ::std::string::String {
+    fn schema_name() -> String {
         "Rows".to_string()
     }
     fn json_schema(
@@ -469,27 +461,25 @@ impl ::schemars::JsonSchema for Rows {
         let fields = [g.subschema_for::<u32>()].into_iter().collect();
         ::schemars::schema::SchemaObject {
             metadata: Some(
-                ::std::boxed::Box::new(::schemars::schema::Metadata {
+                Box::new(::schemars::schema::Metadata {
                     title: Some("Rows".to_string()),
-                    ..::std::default::Default::default()
+                    ..Default::default()
                 }),
             ),
             instance_type: Some(
                 ::schemars::schema::SingleOrVec::Single(
-                    ::std::boxed::Box::new(::schemars::schema::InstanceType::Array),
+                    Box::new(::schemars::schema::InstanceType::Array),
                 ),
             ),
             array: Some(
-                ::std::boxed::Box::new(::schemars::schema::ArrayValidation {
+                Box::new(::schemars::schema::ArrayValidation {
                     items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
-                    additional_items: Some(
-                        ::std::boxed::Box::new(g.subschema_for::<Vec<String>>()),
-                    ),
+                    additional_items: Some(Box::new(g.subschema_for::<Vec<String>>())),
                     min_items: Some(1u32),
-                    ..::std::default::Default::default()
+                    ..Default::default()
                 }),
             ),
-            ..::std::default::Default::default()
+            ..Default::default()
         }
             .into()
     }
@@ -541,7 +531,7 @@ impl<'de> ::serde::Deserialize<'de> for Tags {
     }
 }
 impl ::schemars::JsonSchema for Tags {
-    fn schema_name() -> ::std::string::String {
+    fn schema_name() -> String {
         "Tags".to_string()
     }
     fn json_schema(
@@ -550,27 +540,25 @@ impl ::schemars::JsonSchema for Tags {
         let fields = [g.subschema_for::<u32>()].into_iter().collect();
         ::schemars::schema::SchemaObject {
             metadata: Some(
-                ::std::boxed::Box::new(::schemars::schema::Metadata {
+                Box::new(::schemars::schema::Metadata {
                     title: Some("Tags".to_string()),
-                    ..::std::default::Default::default()
+                    ..Default::default()
                 }),
             ),
             instance_type: Some(
                 ::schemars::schema::SingleOrVec::Single(
-                    ::std::boxed::Box::new(::schemars::schema::InstanceType::Array),
+                    Box::new(::schemars::schema::InstanceType::Array),
                 ),
             ),
             array: Some(
-                ::std::boxed::Box::new(::schemars::schema::ArrayValidation {
+                Box::new(::schemars::schema::ArrayValidation {
                     items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
-                    additional_items: Some(
-                        ::std::boxed::Box::new(g.subschema_for::<String>()),
-                    ),
+                    additional_items: Some(Box::new(g.subschema_for::<String>())),
                     min_items: Some(1u32),
-                    ..::std::default::Default::default()
+                    ..Default::default()
                 }),
             ),
-            ..::std::default::Default::default()
+            ..Default::default()
         }
             .into()
     }
@@ -622,7 +610,7 @@ impl<'de> ::serde::Deserialize<'de> for Twice {
     }
 }
 impl ::schemars::JsonSchema for Twice {
-    fn schema_name() -> ::std::string::String {
+    fn schema_name() -> String {
         "Twice".to_string()
     }
     fn json_schema(
@@ -631,28 +619,26 @@ impl ::schemars::JsonSchema for Twice {
         let fields = [g.subschema_for::<u32>()].into_iter().collect();
         ::schemars::schema::SchemaObject {
             metadata: Some(
-                ::std::boxed::Box::new(::schemars::schema::Metadata {
+                Box::new(::schemars::schema::Metadata {
                     title: Some("Twice".to_string()),
-                    ..::std::default::Default::default()
+                    ..Default::default()
                 }),
             ),
             instance_type: Some(
                 ::schemars::schema::SingleOrVec::Single(
-                    ::std::boxed::Box::new(::schemars::schema::InstanceType::Array),
+                    Box::new(::schemars::schema::InstanceType::Array),
                 ),
             ),
             array: Some(
-                ::std::boxed::Box::new(::schemars::schema::ArrayValidation {
+                Box::new(::schemars::schema::ArrayValidation {
                     items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
-                    additional_items: Some(
-                        ::std::boxed::Box::new(g.subschema_for::<String>()),
-                    ),
-                    max_items: Some(3u32),
+                    additional_items: Some(Box::new(g.subschema_for::<String>())),
                     min_items: Some(3u32),
-                    ..::std::default::Default::default()
+                    max_items: Some(3u32),
+                    ..Default::default()
                 }),
             ),
-            ..::std::default::Default::default()
+            ..Default::default()
         }
             .into()
     }
@@ -704,7 +690,7 @@ impl<'de> ::serde::Deserialize<'de> for Wrapped {
     }
 }
 impl ::schemars::JsonSchema for Wrapped {
-    fn schema_name() -> ::std::string::String {
+    fn schema_name() -> String {
         "Wrapped".to_string()
     }
     fn json_schema(
@@ -713,27 +699,25 @@ impl ::schemars::JsonSchema for Wrapped {
         let fields = [g.subschema_for::<u32>()].into_iter().collect();
         ::schemars::schema::SchemaObject {
             metadata: Some(
-                ::std::boxed::Box::new(::schemars::schema::Metadata {
+                Box::new(::schemars::schema::Metadata {
                     title: Some("Wrapped".to_string()),
-                    ..::std::default::Default::default()
+                    ..Default::default()
                 }),
             ),
             instance_type: Some(
                 ::schemars::schema::SingleOrVec::Single(
-                    ::std::boxed::Box::new(::schemars::schema::InstanceType::Array),
+                    Box::new(::schemars::schema::InstanceType::Array),
                 ),
             ),
             array: Some(
-                ::std::boxed::Box::new(::schemars::schema::ArrayValidation {
+                Box::new(::schemars::schema::ArrayValidation {
                     items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
-                    additional_items: Some(
-                        ::std::boxed::Box::new(g.subschema_for::<String>()),
-                    ),
+                    additional_items: Some(Box::new(g.subschema_for::<String>())),
                     min_items: Some(1u32),
-                    ..::std::default::Default::default()
+                    ..Default::default()
                 }),
             ),
-            ..::std::default::Default::default()
+            ..Default::default()
         }
             .into()
     }

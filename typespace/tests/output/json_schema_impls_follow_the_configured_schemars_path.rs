@@ -55,11 +55,11 @@ impl ::std::convert::TryFrom<::std::vec::Vec<::std::string::String>> for Tags {
     fn try_from(
         value: ::std::vec::Vec<::std::string::String>,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        if value.len() > 3usize {
-            return Err("more than 3 items".into());
-        }
         if value.is_empty() {
             return Err("at least one item required".into());
+        }
+        if value.len() > 3usize {
+            return Err("more than 3 items".into());
         }
         Ok(Self(value))
     }
