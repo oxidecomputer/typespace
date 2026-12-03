@@ -2,6 +2,11 @@
 
 ## Next
 
+* Breaking: `Settings` no longer implements `Deserialize` (#40). A consumer
+  deserializes its own format into the components that still do
+  (`ContainerType`, `CratePaths`, `TraitSpec`, `ForeignTrait`, and the
+  `Optional*` and `Std` settings) and applies them to a preset with the
+  `with_` methods.
 * `Default` is no longer claimed for `::std::num::NonZero*` integers (because
   they don't implement it)
 * A string length or item count bound past `u32::MAX`, which schemars 0.8
