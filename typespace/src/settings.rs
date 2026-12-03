@@ -19,12 +19,6 @@ use crate::{TraitProvision, TypespaceTrait, TypespaceTraitSet};
 /// deliberately no `Default`: the traits a typespace requires and which it
 /// merely desires greatly impact the generated code; *consumers should make
 /// deliberate choices*.
-///
-/// The type does not implement `Deserialize`. A consumer that reads settings
-/// from configuration data deserializes its own format, using the component
-/// types (such as [`ContainerType`], [`CratePaths`], and [`TraitSpec`]) that do
-/// implement `Deserialize`, and applies what it reads to a preset with the
-/// `with_` methods.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct Settings {
