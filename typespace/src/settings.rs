@@ -391,7 +391,10 @@ impl Settings {
     ///
     /// The default for each crate is its canonical path, e.g. `::json_serde`;
     /// an override is for a consumer that reaches the crate another way, such
-    /// as through a re-export.
+    /// as through a re-export. A type that derives a trait from an
+    /// overridden `serde` or schemars crate carries the derive's
+    /// `#[serde(crate = "..")]` or `#[schemars(crate = "..")]` option, so
+    /// the derive's expansion refers to the crate by the same path.
     ///
     /// ```
     /// # use typespace::settings::{GeneratedCrate, Settings};
@@ -1254,6 +1257,13 @@ impl CratePaths {
             Some(path) => plain_path_text(path).expect("crate paths are plain by construction"),
             None => krate.canonical_text().to_string(),
         }
+    }
+
+    /// [`text`](Self::text), or `None` when `krate` renders under its
+    /// canonical path.
+    pub(crate) fn override_text(&self, krate: GeneratedCrate) -> Option<String> {
+        let text = self.text(krate);
+        (text != krate.canonical_text()).then_some(text)
     }
 }
 

@@ -300,7 +300,12 @@ fn crates_named(tokens: &proc_macro2::TokenStream, out: &mut std::collections::B
             TokenTree::Ident(ident) => {
                 let ident = ident.to_string();
                 // The derive table writes `schemars::JsonSchema` unrooted.
-                if ident == "schemars" {
+                // The attribute `#[schemars(..)]` names no crate.
+                let path_root = matches!(
+                    tokens.peek(),
+                    Some(TokenTree::Punct(next)) if next.as_char() == ':'
+                );
+                if ident == "schemars" && path_root {
                     out.insert(ident.clone());
                 }
                 open = !["self", "super", "crate", "Self"].contains(&ident.as_str())

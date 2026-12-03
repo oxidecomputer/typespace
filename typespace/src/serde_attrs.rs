@@ -11,6 +11,12 @@
 //! derive would read what it holds. This module is the one place that
 //! writes the attribute, so a new option is gated by having been
 //! pushed.
+//!
+//! A derive's expansion refers to its crate by the path in the item's
+//! `#[serde(crate = "..")]` or `#[schemars(crate = "..")]` option. An
+//! item whose derive's crate path is overridden gets that option from
+//! [`SerdeDerives::item_attrs`]; under the canonical paths it renders
+//! nothing.
 
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
@@ -24,7 +30,8 @@ use crate::{TypespaceTrait, TypespaceTraitSet};
 pub(crate) struct SerdeDerives {
     serialize: bool,
     deserialize: bool,
-    jsonschema: bool,
+    /// The `JsonSchema` trait derived, naming its schemars version.
+    json_schema: Option<TypespaceTrait>,
 }
 
 impl SerdeDerives {
@@ -38,7 +45,13 @@ impl SerdeDerives {
         Self {
             serialize: traits.contains(&TypespaceTrait::Serialize),
             deserialize: traits.contains(&TypespaceTrait::Deserialize),
-            jsonschema: traits.json_schema().is_some(),
+            json_schema: match traits.json_schema().as_deref() {
+                None => None,
+                Some([json_schema]) => Some(*json_schema),
+                Some(_) => unreachable!(
+                    "finalize refuses a typespace that requests both JsonSchema traits"
+                ),
+            },
         }
     }
 
@@ -54,13 +67,35 @@ impl SerdeDerives {
 
     /// Whether any of the derives are set.
     pub(crate) fn any(self) -> bool {
-        self.serialize || self.deserialize || self.jsonschema
+        self.serialize || self.deserialize || self.json_schema.is_some()
     }
 
-    /// An empty option list for an item with these derives.
+    /// An empty option list for a field or a variant of an item with these
+    /// derives.
     pub(crate) fn attrs(self) -> SerdeAttrs {
         SerdeAttrs {
             derives: self,
+            serde_crate: None,
+            schemars_crate: None,
+            options: Vec::new(),
+        }
+    }
+
+    /// The option list for the item itself: the `crate` option for each
+    /// derive whose crate path is overridden, so the derive's expansion
+    /// refers to the crate by the configured path.
+    pub(crate) fn item_attrs(self, out: &Outputspace) -> SerdeAttrs {
+        let crate_paths = &out.settings().crate_paths;
+        let serde_crate = (self.serialize || self.deserialize)
+            .then(|| crate_paths.override_text(GeneratedCrate::Serde))
+            .flatten();
+        let schemars_crate = self
+            .json_schema
+            .and_then(|trait_| crate_paths.override_text(trait_.schemars_crate()));
+        SerdeAttrs {
+            derives: self,
+            serde_crate,
+            schemars_crate,
             options: Vec::new(),
         }
     }
@@ -73,6 +108,10 @@ impl SerdeDerives {
 #[derive(Debug)]
 pub(crate) struct SerdeAttrs {
     derives: SerdeDerives,
+    /// The overridden serde crate path, as the `crate` option's value.
+    serde_crate: Option<String>,
+    /// The overridden schemars crate path, as the `crate` option's value.
+    schemars_crate: Option<String>,
     options: Vec<TokenStream>,
 }
 
@@ -101,16 +140,41 @@ impl Extend<TokenStream> for SerdeAttrs {
 
 impl ToTokens for SerdeAttrs {
     fn to_tokens(&self, tokens: &mut TokenStream) {
-        let Self { derives, options } = self;
-        let serde = derives.serialize || derives.deserialize;
-        if !options.is_empty() {
-            if serde {
+        let Self {
+            derives,
+            serde_crate,
+            schemars_crate,
+            options,
+        } = self;
+        let crate_option = |path: &String| quote! { crate = #path };
+        if derives.serialize || derives.deserialize {
+            // The schemars derive reads serde's options too, and its own
+            // crate from its own attribute.
+            let options = serde_crate
+                .iter()
+                .map(crate_option)
+                .chain(options.iter().cloned())
+                .collect::<Vec<_>>();
+            if !options.is_empty() {
                 tokens.extend(quote! {
                     #[serde(
                         #( #options ),*
                     )]
                 });
-            } else if derives.jsonschema {
+            }
+            if let Some(path) = schemars_crate {
+                let crate_option = crate_option(path);
+                tokens.extend(quote! {
+                    #[schemars(#crate_option)]
+                });
+            }
+        } else if derives.json_schema.is_some() {
+            let options = schemars_crate
+                .iter()
+                .map(crate_option)
+                .chain(options.iter().cloned())
+                .collect::<Vec<_>>();
+            if !options.is_empty() {
                 tokens.extend(quote! {
                     #[schemars(
                         #( #options ),*

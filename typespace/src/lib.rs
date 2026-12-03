@@ -886,7 +886,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TypespaceBuilder<Id>
             .copied()
             .collect::<TypespaceTraitSet>()
             .json_schema();
-        let [first, second] = requested.as_slice() else {
+        let Some([first, second]) = requested.as_deref() else {
             return Ok(());
         };
         let (first_path, second_path) = (

@@ -21,6 +21,7 @@ mod common;
 
 /// Alias for tests to validate changing the crate path.
 use schemars as my_schemars;
+use serde as my_serde;
 use serde_json as json_values;
 
 // Stub for the user-provided type referenced by OptionalNullable::CustomType.
@@ -8737,6 +8738,52 @@ fn json_schema_impls_follow_the_configured_schemars_path() {
         let count = my_schemars::schema_for!(import::Count).schema;
         let number = count.number.unwrap();
         assert_eq!((number.minimum, number.maximum), (Some(5.0), Some(100.0)));
+    }
+}
+
+// A derive's expansion refers to its crate by the path in the type's
+// `crate` option, so a type deriving from an overridden serde or schemars
+// crate carries one. The struct and enum derive from both crates; the
+// unit struct hand-writes its serde impls and derives JsonSchema alone, so
+// its option goes under `#[schemars(..)]`. All three compile against the
+// aliased crates and the derived impls work.
+#[test]
+fn derives_follow_the_configured_crate_paths() {
+    let settings = Settings::minimal()
+        .with_required_trait(TypespaceTrait::Serialize)
+        .with_required_trait(TypespaceTrait::Deserialize)
+        .with_required_trait(TypespaceTrait::JsonSchema08)
+        .with_crate_path(GeneratedCrate::Serde, "super::my_serde")
+        .with_crate_path(GeneratedCrate::Schemars08, "super::my_schemars");
+    let builder = typespace_builder!(settings, {
+        struct Thing {
+            count: u32,
+        }
+
+        enum Coin {
+            Heads,
+            Tails,
+        }
+
+        #[json = "marker"]
+        struct Marker;
+    });
+    let ts = builder.finalize(no_cycles).unwrap();
+    let out = common::codespace(&ts).into_stream();
+
+    #[check_and_include("tests/output/derives_follow_the_configured_crate_paths.rs", out)]
+    fn inner() {
+        let thing = my_schemars::schema_for!(import::Thing).schema;
+        assert!(thing.object.unwrap().properties.contains_key("count"));
+        let coin = my_schemars::schema_for!(import::Coin).schema;
+        assert_eq!(coin.enum_values.unwrap().len(), 2);
+        let marker = my_schemars::schema_for!(import::Marker).schema;
+        assert!(marker.instance_type.is_some());
+
+        let thing: import::Thing = serde_json::from_str(r#"{"count": 3}"#).unwrap();
+        assert_eq!(serde_json::to_string(&thing).unwrap(), r#"{"count":3}"#);
+        let marker: import::Marker = serde_json::from_str(r#""marker""#).unwrap();
+        assert_eq!(serde_json::to_string(&marker).unwrap(), r#""marker""#);
     }
 }
 

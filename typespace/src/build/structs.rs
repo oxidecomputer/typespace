@@ -496,7 +496,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Struct<Id> {
         let derive_attr = typespace.render_derives(&traits, extra_derives, false, out);
         let attrs = typespace.render_attrs(extra_attrs);
 
-        let mut serde = serde_derives.attrs();
+        let mut serde = serde_derives.item_attrs(out);
         // An unknown field is a deserialization concern, so this one is
         // held back from a Serialize-only type rather than left inert.
         if serde_derives.deserialize() && *deny_unknown_fields {
@@ -930,12 +930,14 @@ impl UnitStruct {
         // exceptions, so it is never exempt.
         let derive_attr = typespace.render_derives(&traits, extra_derives, false, out);
         let attrs = typespace.render_attrs(extra_attrs);
+        let serde_attr = SerdeDerives::new(&traits).item_attrs(out);
 
         // Canonical item order: see tests/item_order.rs.
         quote! {
             #rustdoc
             #( #attrs )*
             #derive_attr
+            #serde_attr
             pub struct #name_ident;
 
             #serde_impls
@@ -2489,7 +2491,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
         let attrs = typespace.render_attrs(extra_attrs);
 
         // A newtype struct is its inner value on the wire.
-        let mut serde_attr = SerdeDerives::new(&traits).attrs();
+        let mut serde_attr = SerdeDerives::new(&traits).item_attrs(out);
         serde_attr.push(quote! { transparent });
 
         // Canonical item order: see tests/item_order.rs.

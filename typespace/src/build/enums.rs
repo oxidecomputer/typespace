@@ -374,7 +374,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Enum<Id> {
         let every_variant_is_unit = self.every_variant_is_unit();
 
         let serde_derives = SerdeDerives::new(&derived_traits);
-        let mut serde = serde_derives.attrs();
+        let mut serde = serde_derives.item_attrs(out);
         serde.extend(match tag_type {
             EnumTagType::External => Vec::new(),
             EnumTagType::Internal { tag } => vec![quote! { tag = #tag }],
