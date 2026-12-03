@@ -1893,7 +1893,7 @@ pub(crate) fn schemars_unrepresentable(schema: &serde_json::Value) -> Result<(),
             children.extend(obj.additional_properties.as_deref());
             children.extend(obj.property_names.as_deref());
         }
-        children.into_iter().map(in_schema).collect()
+        children.into_iter().try_for_each(in_schema)
     }
 
     let serde_json::Value::Object(_) = schema else {
@@ -3090,7 +3090,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 });
 
                 let json_schema_impl = traits.remove(TypespaceTrait::JsonSchema).then(|| {
-                    let fact = match constraints {
+                    let constraint = match constraints {
                         NewtypeConstraints::Integer {
                             min,
                             max,
@@ -3115,7 +3115,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                         type_ident: &name_ident,
                         name,
                         base: Base::Inner(&inner_ident),
-                        attributes: vec![fact],
+                        attributes: vec![constraint],
                     }
                     .render(out)
                 });

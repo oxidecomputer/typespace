@@ -7,9 +7,9 @@
 //! depend on the specific version of schemars being used. 0.8 returns a
 //! structured form while 1.0 returns more raw JSON.
 //!
-//! A [`Attribute`] is something typespace knows about the type's values: a
+//! An [`Attribute`] is something typespace knows about the type's values: a
 //! length, a bound, the values allowed or excluded, the elements of a tuple.
-//! It's not JSON Schema keyword per se. The renderer picks the keyword and
+//! It's not a JSON Schema keyword per se. The renderer picks the keyword and
 //! the schemars type it is set through.
 
 use proc_macro2::{Ident, TokenStream};
@@ -25,7 +25,7 @@ pub(crate) struct JsonSchemaImpl<'a> {
     pub type_ident: &'a Ident,
     /// The name `schema_name` reports.
     pub name: &'a str,
-    /// The schema the facts apply to.
+    /// The schema the attributes apply to.
     pub base: Base<'a>,
     /// What the impl says about the type's values, in the order it says it.
     pub attributes: Vec<Attribute<'a>>,
@@ -33,10 +33,10 @@ pub(crate) struct JsonSchemaImpl<'a> {
 
 /// How the reported schema relates to the inner type's.
 pub(crate) enum Base<'a> {
-    /// The inner type's schema with the facts applied to it.
+    /// The inner type's schema with the attributes applied to it.
     Inner(&'a TokenStream),
-    /// The inner type's schema and a schema of the facts; a value satisfies
-    /// both.
+    /// The inner type's schema and a schema of the attributes; a value
+    /// satisfies both.
     InnerAnd(&'a TokenStream),
     /// A schema of the attributes alone.
     Fresh,
@@ -99,7 +99,7 @@ pub(crate) enum RestElements {
     Unconstrained,
 }
 
-/// A attribute written for schemars 0.8.
+/// An attribute written for schemars 0.8.
 enum Rendered {
     /// Statements that edit `schema`, the inner type's `SchemaObject`.
     Edits(TokenStream),
@@ -132,7 +132,7 @@ impl JsonSchemaImpl<'_> {
             Base::Inner(inner_ident) => {
                 let edits = rendered.iter().map(|rendered| match rendered {
                     Rendered::Edits(edits) => edits,
-                    _ => unreachable!("a attribute applied to the inner type's schema edits it"),
+                    _ => unreachable!("an attribute applied to the inner type's schema edits it"),
                 });
                 quote! {
                     let mut schema =
@@ -147,7 +147,7 @@ impl JsonSchemaImpl<'_> {
             Base::InnerAnd(inner_ident) => {
                 let [Rendered::Schema(constraint)] = rendered.as_slice() else {
                     unreachable!(
-                        "a attribute beside the inner type's schema is one schema of its own"
+                        "an attribute beside the inner type's schema is one schema of its own"
                     )
                 };
                 quote! {
@@ -179,7 +179,7 @@ impl JsonSchemaImpl<'_> {
                     .iter()
                     .map(|rendered| match rendered {
                         Rendered::Fields { prelude, fields } => (prelude, fields),
-                        _ => unreachable!("a attribute in a schema of its own is a field of it"),
+                        _ => unreachable!("an attribute in a schema of its own is a field of it"),
                     })
                     .unzip::<_, _, Vec<_>, Vec<_>>();
                 quote! {
@@ -433,7 +433,7 @@ impl Attribute<'_> {
             }
 
             // The stored schema is read into schemars's typed fields.
-            // Note that we've already validated compatibility with it's
+            // Note that we've already validated compatibility with its
             // structures during trait resolution (see
             // `schemars_unrepresentable`).
             Attribute::Fragment(schema) => {
