@@ -69,10 +69,48 @@ impl ::schemars::JsonSchema for Terse {
         g: &mut ::schemars::r#gen::SchemaGenerator,
     ) -> ::schemars::schema::Schema {
         let inner = g.subschema_for::<::std::string::String>();
-        let constraint = ::serde_json::from_str::<
+        let constraint = ::serde_json::from_value::<
             ::schemars::schema::Schema,
         >(
-                "{\"anyOf\":[{\"pattern\":\"^a\",\"type\":\"string\"},{\"maxLength\":3,\"type\":\"string\"}]}",
+                ::serde_json::Value::Object(
+                    ::serde_json::Map::from_iter([
+                        (
+                            "anyOf".to_string(),
+                            ::serde_json::Value::Array(
+                                [
+                                    ::serde_json::Value::Object(
+                                        ::serde_json::Map::from_iter([
+                                            (
+                                                "pattern".to_string(),
+                                                ::serde_json::Value::String("^a".to_string()),
+                                            ),
+                                            (
+                                                "type".to_string(),
+                                                ::serde_json::Value::String("string".to_string()),
+                                            ),
+                                        ]),
+                                    ),
+                                    ::serde_json::Value::Object(
+                                        ::serde_json::Map::from_iter([
+                                            (
+                                                "maxLength".to_string(),
+                                                ::serde_json::Value::Number(
+                                                    ::serde_json::Number::from(3i64),
+                                                ),
+                                            ),
+                                            (
+                                                "type".to_string(),
+                                                ::serde_json::Value::String("string".to_string()),
+                                            ),
+                                        ]),
+                                    ),
+                                ]
+                                    .into_iter()
+                                    .collect(),
+                            ),
+                        ),
+                    ]),
+                ),
             )
             .unwrap();
         ::schemars::schema::Schema::Object(::schemars::schema::SchemaObject {

@@ -61,10 +61,63 @@ impl ::schemars::JsonSchema for EvenCoords {
         g: &mut ::schemars::r#gen::SchemaGenerator,
     ) -> ::schemars::schema::Schema {
         let inner = g.subschema_for::<Coords>();
-        let constraint = ::serde_json::from_str::<
+        let constraint = ::serde_json::from_value::<
             ::schemars::schema::Schema,
         >(
-                "{\"properties\":{\"x\":{\"multipleOf\":2,\"type\":\"integer\"},\"y\":{\"type\":\"integer\"}},\"required\":[\"x\",\"y\"],\"type\":\"object\"}",
+                ::serde_json::Value::Object(
+                    ::serde_json::Map::from_iter([
+                        (
+                            "properties".to_string(),
+                            ::serde_json::Value::Object(
+                                ::serde_json::Map::from_iter([
+                                    (
+                                        "x".to_string(),
+                                        ::serde_json::Value::Object(
+                                            ::serde_json::Map::from_iter([
+                                                (
+                                                    "multipleOf".to_string(),
+                                                    ::serde_json::Value::Number(
+                                                        ::serde_json::Number::from(2i64),
+                                                    ),
+                                                ),
+                                                (
+                                                    "type".to_string(),
+                                                    ::serde_json::Value::String("integer".to_string()),
+                                                ),
+                                            ]),
+                                        ),
+                                    ),
+                                    (
+                                        "y".to_string(),
+                                        ::serde_json::Value::Object(
+                                            ::serde_json::Map::from_iter([
+                                                (
+                                                    "type".to_string(),
+                                                    ::serde_json::Value::String("integer".to_string()),
+                                                ),
+                                            ]),
+                                        ),
+                                    ),
+                                ]),
+                            ),
+                        ),
+                        (
+                            "required".to_string(),
+                            ::serde_json::Value::Array(
+                                [
+                                    ::serde_json::Value::String("x".to_string()),
+                                    ::serde_json::Value::String("y".to_string()),
+                                ]
+                                    .into_iter()
+                                    .collect(),
+                            ),
+                        ),
+                        (
+                            "type".to_string(),
+                            ::serde_json::Value::String("object".to_string()),
+                        ),
+                    ]),
+                ),
             )
             .unwrap();
         ::schemars::schema::Schema::Object(::schemars::schema::SchemaObject {

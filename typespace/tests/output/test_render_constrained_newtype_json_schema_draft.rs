@@ -53,10 +53,46 @@ impl ::schemars::JsonSchema for Pair {
         g: &mut ::schemars::r#gen::SchemaGenerator,
     ) -> ::schemars::schema::Schema {
         let inner = g.subschema_for::<::std::vec::Vec<i64>>();
-        let constraint = ::serde_json::from_str::<
+        let constraint = ::serde_json::from_value::<
             ::schemars::schema::Schema,
         >(
-                "{\"additionalItems\":false,\"items\":[{\"type\":\"integer\"},{\"type\":\"integer\"}],\"type\":\"array\"}",
+                ::serde_json::Value::Object(
+                    ::serde_json::Map::from_iter([
+                        (
+                            "additionalItems".to_string(),
+                            ::serde_json::Value::Bool(false),
+                        ),
+                        (
+                            "items".to_string(),
+                            ::serde_json::Value::Array(
+                                [
+                                    ::serde_json::Value::Object(
+                                        ::serde_json::Map::from_iter([
+                                            (
+                                                "type".to_string(),
+                                                ::serde_json::Value::String("integer".to_string()),
+                                            ),
+                                        ]),
+                                    ),
+                                    ::serde_json::Value::Object(
+                                        ::serde_json::Map::from_iter([
+                                            (
+                                                "type".to_string(),
+                                                ::serde_json::Value::String("integer".to_string()),
+                                            ),
+                                        ]),
+                                    ),
+                                ]
+                                    .into_iter()
+                                    .collect(),
+                            ),
+                        ),
+                        (
+                            "type".to_string(),
+                            ::serde_json::Value::String("array".to_string()),
+                        ),
+                    ]),
+                ),
             )
             .unwrap();
         ::schemars::schema::Schema::Object(::schemars::schema::SchemaObject {

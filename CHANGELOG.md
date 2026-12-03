@@ -4,6 +4,9 @@
 
 * `Default` is no longer claimed for `::std::num::NonZero*` integers (because
   they don't implement it)
+* The `JsonSchema` impl for a raw JSON Schema constraint constructs the
+  constraint as a `serde_json::Value` in code rather than parsing JSON text at
+  runtime
 
 ## [0.1.4] - 2026-11-23
 
