@@ -121,7 +121,8 @@ pub fn has_impl(file: &syn::File, trait_name: &str, type_name: &str) -> bool {
 }
 
 /// The name rendered code uses for a trait: the last segment of its
-/// canonical path, which is `JsonSchema` for `JsonSchema08`.
+/// canonical path, which is `JsonSchema` for both `JsonSchema08` and
+/// `JsonSchema`.
 pub fn rust_name(trait_: &typespace::TypespaceTrait) -> &'static str {
     trait_
         .canonical_path()
@@ -168,7 +169,8 @@ pub mod probes {
     trait_probe!(debug, ::std::fmt::Debug);
     trait_probe!(serialize, ::serde::Serialize);
     trait_probe!(deserialize, for<'de> ::serde::Deserialize<'de>);
-    trait_probe!(json_schema, ::schemars::JsonSchema);
+    trait_probe!(json_schema08, ::schemars::JsonSchema);
+    trait_probe!(json_schema, ::schemars1::JsonSchema);
     trait_probe!(display, ::std::fmt::Display);
     trait_probe!(from_str, ::std::str::FromStr);
     trait_probe!(eq, ::std::cmp::Eq);
@@ -195,8 +197,8 @@ macro_rules! implemented_traits {
             clone::Fallback as _, copy::Fallback as _, debug::Fallback as _,
             default::Fallback as _, deserialize::Fallback as _, display::Fallback as _,
             eq::Fallback as _, from_str::Fallback as _, hash::Fallback as _,
-            json_schema::Fallback as _, ord::Fallback as _, partial_eq::Fallback as _,
-            partial_ord::Fallback as _, serialize::Fallback as _, *,
+            json_schema::Fallback as _, json_schema08::Fallback as _, ord::Fallback as _,
+            partial_eq::Fallback as _, partial_ord::Fallback as _, serialize::Fallback as _, *,
         };
         [
             (T::Clone, <clone::Probe<$ty>>::IMPLS),
@@ -204,7 +206,8 @@ macro_rules! implemented_traits {
             (T::Debug, <debug::Probe<$ty>>::IMPLS),
             (T::Serialize, <serialize::Probe<$ty>>::IMPLS),
             (T::Deserialize, <deserialize::Probe<$ty>>::IMPLS),
-            (T::JsonSchema08, <json_schema::Probe<$ty>>::IMPLS),
+            (T::JsonSchema08, <json_schema08::Probe<$ty>>::IMPLS),
+            (T::JsonSchema, <json_schema::Probe<$ty>>::IMPLS),
             (T::Display, <display::Probe<$ty>>::IMPLS),
             (T::FromStr, <from_str::Probe<$ty>>::IMPLS),
             (T::Eq, <eq::Probe<$ty>>::IMPLS),

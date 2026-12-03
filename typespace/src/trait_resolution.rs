@@ -852,6 +852,9 @@ where
                 }
                 _ => Feasibility::IfAllChildren,
             },
+            // The 1.x impl reports a JSON schema constraint as supplied,
+            // keyword by keyword, and checks none of them.
+            TypespaceTrait::JsonSchema => Feasibility::IfAllChildren,
             // TYPIFY COMPAT: typify doesn't derive a default for newtypes, but
             // it does write one from a schema's `default` value.
             TypespaceTrait::Default if settings.typify_compat && common.default.is_none() => {

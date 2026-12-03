@@ -902,15 +902,6 @@ impl ForeignTrait {
                  `with_required_trait(TypespaceTrait::{trait_})`"
             )));
         }
-        // Every schemars version names its trait `JsonSchema`, so the bare
-        // name says nothing about which one; the modeled trait does.
-        if path.trim() == "JsonSchema" {
-            return Err(invalid(
-                "`JsonSchema` names no schemars version; request \
-                 `with_required_trait(TypespaceTrait::JsonSchema08)`"
-                    .to_string(),
-            ));
-        }
         let parsed = syn::parse_str::<syn::Path>(path.trim())
             .map_err(|err| invalid(format!("not a Rust path: {err}")))?;
         Ok(Self {
@@ -1129,7 +1120,9 @@ pub enum OptionalUnit {
 /// already chooses, such as a native's or a configured container's.
 /// [`Settings::with_crate_path`] overrides the path a crate renders
 /// under; the canonical paths are `::serde`, `::serde_json`,
-/// `::schemars`, `::json_serde`, and `::regress`.
+/// `::schemars`, `::json_serde`, and `::regress`. The two schemars crates
+/// share a canonical path, so a typespace that requests both `JsonSchema`
+/// traits overrides at least one of them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum GeneratedCrate {
@@ -1139,6 +1132,9 @@ pub enum GeneratedCrate {
     SerdeJson,
     /// schemars 0.8: the `JsonSchema` trait and hand-written schema impls.
     Schemars08,
+    /// schemars 1.x: the `JsonSchema` trait and hand-written schema impls.
+    #[serde(rename = "schemars")]
+    Schemars,
     /// Wire-fidelity helpers: `Absent`, `Never`, the flatten adapters,
     /// and the optional-property deserializers.
     JsonSerde,
@@ -1156,6 +1152,7 @@ impl GeneratedCrate {
             GeneratedCrate::Serde => "::serde",
             GeneratedCrate::SerdeJson => "::serde_json",
             GeneratedCrate::Schemars08 => "::schemars",
+            GeneratedCrate::Schemars => "::schemars",
             GeneratedCrate::JsonSerde => "::json_serde",
             GeneratedCrate::Regress => "::regress",
             GeneratedCrate::Jsonschema => "::jsonschema",
@@ -1168,6 +1165,7 @@ impl GeneratedCrate {
             GeneratedCrate::Serde => "serde",
             GeneratedCrate::SerdeJson => "serde_json",
             GeneratedCrate::Schemars08 => "schemars",
+            GeneratedCrate::Schemars => "schemars",
             GeneratedCrate::JsonSerde => "json-serde",
             GeneratedCrate::Regress => "regress",
             GeneratedCrate::Jsonschema => "jsonschema",
@@ -1181,6 +1179,7 @@ impl GeneratedCrate {
             GeneratedCrate::Serde => quote! { ::serde },
             GeneratedCrate::SerdeJson => quote! { ::serde_json },
             GeneratedCrate::Schemars08 => quote! { ::schemars },
+            GeneratedCrate::Schemars => quote! { ::schemars },
             GeneratedCrate::JsonSerde => quote! { ::json_serde },
             GeneratedCrate::Regress => quote! { ::regress },
             GeneratedCrate::Jsonschema => quote! { ::jsonschema },

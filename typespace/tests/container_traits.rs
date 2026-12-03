@@ -75,6 +75,7 @@ fn a_declaration_answers_every_trait() {
         (Serialize, IfParameters),
         (Deserialize, IfParameters),
         (JsonSchema08, IfParameters),
+        (JsonSchema, IfParameters),
         (Display, Never),
         (FromStr, Never),
         (Eq, IfParameters),

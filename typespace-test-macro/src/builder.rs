@@ -2052,6 +2052,7 @@ const NATIVE_TRAITS: &[&str] = &[
     "Serialize",
     "Deserialize",
     "JsonSchema08",
+    "JsonSchema",
     "Display",
     "FromStr",
     "Eq",
