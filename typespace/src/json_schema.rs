@@ -123,8 +123,6 @@ struct StdPaths {
     default_call: TokenStream,
     /// `String`.
     string: TokenStream,
-    /// The `vec!` macro.
-    vec: TokenStream,
 }
 
 impl StdPaths {
@@ -135,14 +133,12 @@ impl StdPaths {
                 box_new: quote! { ::std::boxed::Box::new },
                 default_call: quote! { ::std::default::Default::default() },
                 string: quote! { ::std::string::String },
-                vec: quote! { ::std::vec! },
             },
             Std::Unqualified => Self {
                 some: quote! { Some },
                 box_new: quote! { Box::new },
                 default_call: quote! { Default::default() },
                 string: quote! { String },
-                vec: quote! { vec! },
             },
         }
     }
@@ -168,7 +164,6 @@ impl JsonSchemaImpl<'_> {
             box_new,
             default_call,
             string,
-            vec,
         } = &std_paths;
 
         let body = match base {
@@ -202,10 +197,7 @@ impl JsonSchemaImpl<'_> {
                                 #box_new(
                                     #schemars::schema::SubschemaValidation {
                                         all_of: #some(
-                                            #vec[
-                                                inner,
-                                                constraint,
-                                            ],
+                                            [inner, constraint].into_iter().collect()
                                         ),
                                         ..#default_call
                                     },
