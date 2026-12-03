@@ -227,13 +227,15 @@ fn a_bounded_foreign_derive_conflicts_naming_the_derive() {
     );
 }
 
-/// Settings data lists foreign derives as text, read through `parse`.
+/// Configuration data lists foreign derives as text, read through `parse`.
 #[test]
 fn foreign_derives_deserialize() {
-    let settings = serde_json::from_str::<Settings>(&format!(
-        r#"{{ "extra_derives": ["{FOREIGN}", "{FOREIGN}: Ord"] }}"#
-    ))
-    .unwrap();
+    let derives =
+        serde_json::from_str::<Vec<ForeignTrait>>(&format!(r#"["{FOREIGN}", "{FOREIGN}: Ord"]"#))
+            .unwrap();
+    let settings = derives
+        .into_iter()
+        .fold(Settings::minimal(), Settings::with_derive);
     assert_eq!(settings.extra_derives.len(), 2);
     assert!(settings.extra_derives[0].bounds().is_empty());
     assert!(
@@ -242,9 +244,8 @@ fn foreign_derives_deserialize() {
             .contains(&TypespaceTrait::Ord)
     );
 
-    serde_json::from_str::<Settings>(r#"{ "extra_derives": ["Hash"] }"#).unwrap_err();
-    let bare = serde_json::from_str::<Settings>(r#"{ "extra_derives": ["Deftly"] }"#).unwrap();
-    assert_eq!(path_of(&bare.extra_derives[0]), "Deftly");
-    serde_json::from_str::<Settings>(&format!(r#"{{ "extra_derives": ["{FOREIGN}: Deftly"] }}"#))
-        .unwrap_err();
+    serde_json::from_str::<ForeignTrait>(r#""Hash""#).unwrap_err();
+    let bare = serde_json::from_str::<ForeignTrait>(r#""Deftly""#).unwrap();
+    assert_eq!(path_of(&bare), "Deftly");
+    serde_json::from_str::<ForeignTrait>(&format!(r#""{FOREIGN}: Deftly""#)).unwrap_err();
 }

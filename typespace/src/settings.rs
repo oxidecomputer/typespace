@@ -20,78 +20,63 @@ use crate::{TraitProvision, TypespaceTrait, TypespaceTraitSet};
 /// merely desires greatly impact the generated code; *consumers should make
 /// deliberate choices*.
 ///
-/// The type also implements `Deserialize`, so settings can come from
-/// configuration data. Every field has a default there, which means
-/// configuration that states nothing lands on the same value
-/// [`Settings::minimal`] produces; a consumer embedding `Settings` in
-/// its own deserializable configuration wants
-/// `#[serde(default = "Settings::minimal")]`, or whichever preset suits
-/// it, rather than a bare `#[serde(default)]`.
-#[derive(Debug, Clone, Deserialize)]
+/// The type does not implement `Deserialize`. A consumer that reads settings
+/// from configuration data deserializes its own format, using the component
+/// types (such as [`ContainerType`], [`CratePaths`], and [`TraitSpec`]) that do
+/// implement `Deserialize`, and applies what it reads to a preset with the
+/// `with_` methods.
+#[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct Settings {
     /// How types in the `std` prelude are rendered; see [`Std`].
-    #[serde(default)]
     pub std: Std,
 
     /// How values that may be `null` or absent are represented; see
     /// [`OptionalNullable`]. The default is `ConflateAsAbsent`.
-    #[serde(default)]
     pub optional_nullable: OptionalNullable,
 
     /// How container fields that may be absent are represented; see
     /// [`OptionalContainer`]. The default is `AbsentAsEmpty`.
-    #[serde(default)]
     pub optional_container: OptionalContainer,
 
     /// How unit fields that may be absent are represented; see
     /// [`OptionalUnit`]. The default is `AbsentAsUnit`.
-    #[serde(default)]
     pub optional_unit: OptionalUnit,
 
     /// The container [`Type::Map`](crate::build::Type) renders as: its
     /// path, what it demands of its key and value types, and what it
     /// implements.
-    #[serde(default = "Settings::default_map_type")]
     pub map_type: ContainerType,
 
     /// The container [`Type::Set`](crate::build::Type) renders as: its
     /// path, what it demands of its element type, and what it
     /// implements.
-    #[serde(default = "Settings::default_set_type")]
     pub set_type: ContainerType,
 
     /// The container [`Type::Vec`](crate::build::Type) renders as: its
     /// path, what it demands of its element type, and what it
     /// implements.
-    #[serde(default = "Settings::default_vec_type")]
     pub vec_type: ContainerType,
 
     /// Traits every named type is required to implement.
-    #[serde(default)]
     pub required_traits: TypespaceTraitSet,
 
     /// Traits every type implements when possible.
-    #[serde(default)]
     pub desired_traits: TypespaceTraitSet,
 
     /// Foreign derives included in every derive attribute; see
     /// [`ForeignTrait`].
-    #[serde(default)]
     pub extra_derives: Vec<ForeignTrait>,
 
     /// Opaque attributes included in every type.
-    #[serde(default)]
     pub extra_attrs: Vec<String>,
 
     /// Generate builder for struct types.
-    #[serde(default)]
     pub struct_builder: bool,
 
     /// Overriding paths for the crates that generated code references; see
     /// [`GeneratedCrate`]. A crate with no entry uses its canonical path, e.g.
     /// `::serde_json`.
-    #[serde(default)]
     pub crate_paths: CratePaths,
 
     // TYPIFY COMPAT ANCHOR. This setting exists so typespace can
@@ -100,7 +85,6 @@ pub struct Settings {
     // it carries a TYPIFY COMPAT marker; grep the marker to find all of
     // them, and removing the setting means removing every one.
     #[doc(hidden)]
-    #[serde(default)]
     pub typify_compat: bool,
 }
 

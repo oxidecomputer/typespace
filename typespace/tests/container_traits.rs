@@ -51,7 +51,6 @@ fn defaults_declare_the_std_containers() {
         Settings::minimal(),
         Settings::typical(),
         Settings::maximal(),
-        serde_json::from_str::<Settings>("{}").unwrap(),
     ] {
         assert_eq!(&settings.map_type, &ContainerType::btree_map());
         assert_eq!(settings.map_type.obligations(), [ordered_lookup(), set([])]);
@@ -253,23 +252,28 @@ fn an_opaque_container_claims_only_the_rendering_baseline() {
     }
 }
 
-// A declaration in settings data names the preset it behaves as and
+// A declaration in configuration data names the preset it behaves as and
 // lists what differs from it.
 #[test]
 fn declarations_deserialize_from_settings_data() {
-    let settings = serde_json::from_str::<Settings>(
+    let map_type = serde_json::from_str::<ContainerType>(
         r#"{
-            "map_type": {
-                "like": "hash-map",
-                "path": "::im::HashMap",
-                "obligations": [["eq", "partial-eq", "hash"], ["clone"]],
-                "provides": { "hash": "always" }
-            },
-            "set_type": { "like": "btree-set" },
-            "vec_type": { "path": "::im::Vector", "obligations": [["clone"]] }
+            "like": "hash-map",
+            "path": "::im::HashMap",
+            "obligations": [["eq", "partial-eq", "hash"], ["clone"]],
+            "provides": { "hash": "always" }
         }"#,
     )
     .unwrap();
+    let set_type = serde_json::from_str::<ContainerType>(r#"{ "like": "btree-set" }"#).unwrap();
+    let vec_type = serde_json::from_str::<ContainerType>(
+        r#"{ "path": "::im::Vector", "obligations": [["clone"]] }"#,
+    )
+    .unwrap();
+    let settings = Settings::minimal()
+        .with_map_type(map_type)
+        .with_set_type(set_type)
+        .with_vec_type(vec_type);
 
     assert_eq!(
         &settings.map_type,
@@ -297,28 +301,26 @@ fn declarations_deserialize_from_settings_data() {
     );
 }
 
-// A declaration in settings data states a preset or states its own path
+// A declaration in configuration data states a preset or states its own path
 // and obligations, and cannot carry a key the declaration has no place
 // for.
 #[test]
 fn a_deserialized_declaration_is_whole() {
-    let partial =
-        serde_json::from_str::<Settings>(r#"{ "map_type": { "path": "CustomMap" } }"#).unwrap_err();
+    let partial = serde_json::from_str::<ContainerType>(r#"{ "path": "CustomMap" }"#).unwrap_err();
     assert!(
         partial.to_string().contains("`path` and `obligations`"),
         "{partial}"
     );
 
     let no_declaration =
-        serde_json::from_str::<Settings>(r#"{ "vec_type": { "provides": {} } }"#).unwrap_err();
+        serde_json::from_str::<ContainerType>(r#"{ "provides": {} }"#).unwrap_err();
     assert!(
         no_declaration.to_string().contains("`like`"),
         "{no_declaration}"
     );
 
     let unknown_key =
-        serde_json::from_str::<Settings>(r#"{ "vec_type": { "like": "vec", "key": [] } }"#)
-            .unwrap_err();
+        serde_json::from_str::<ContainerType>(r#"{ "like": "vec", "key": [] }"#).unwrap_err();
     assert!(
         unknown_key.to_string().contains("unknown field `key`"),
         "{unknown_key}"
@@ -383,21 +385,18 @@ fn json_schema_demanded_of_map_key() {
 }
 
 // The custom optional-nullable wrapper is declared like any other
-// container, in code and in settings data, with the option preset as
+// container, in code and in configuration data, with the option preset as
 // its base.
 #[test]
 fn a_custom_optional_wrapper_deserializes_like_a_container() {
-    let settings = serde_json::from_str::<Settings>(
-        r#"{
-            "optional_nullable": {
-                "custom-type": { "like": "option", "path": "::my::Opt" }
-            }
-        }"#,
+    let optional_nullable = serde_json::from_str::<OptionalNullable>(
+        r#"{ "custom-type": { "like": "option", "path": "::my::Opt" } }"#,
     )
     .unwrap();
+    let settings = Settings::minimal().with_optional_nullable(optional_nullable);
 
     let OptionalNullable::CustomType(declaration) = &settings.optional_nullable else {
-        panic!("the settings data names a custom wrapper");
+        panic!("the configuration data names a custom wrapper");
     };
     assert_eq!(declaration, &ContainerType::option().with_path("::my::Opt"));
     assert_eq!(declaration.obligations(), [set([])]);
@@ -655,20 +654,13 @@ fn a_required_option_property_keeps_the_std_model() {
 // message naming it.
 #[test]
 fn crate_paths_deserialize() {
-    use typespace::settings::GeneratedCrate;
+    use typespace::settings::{CratePaths, GeneratedCrate};
 
-    let settings = serde_json::from_str::<Settings>(
-        r#"{ "crate_paths": { "json-serde": "::my_sdk::json_serde" } }"#,
-    )
-    .unwrap();
-    assert!(
-        settings
-            .crate_paths
-            .get(GeneratedCrate::JsonSerde)
-            .is_some()
-    );
-    assert!(settings.crate_paths.get(GeneratedCrate::Regress).is_none());
+    let crate_paths =
+        serde_json::from_str::<CratePaths>(r#"{ "json-serde": "::my_sdk::json_serde" }"#).unwrap();
+    assert!(crate_paths.get(GeneratedCrate::JsonSerde).is_some());
+    assert!(crate_paths.get(GeneratedCrate::Regress).is_none());
 
-    serde_json::from_str::<Settings>(r#"{ "crate_paths": { "regress": "Vec<u8>" } }"#).unwrap_err();
-    serde_json::from_str::<Settings>(r#"{ "crate_paths": { "not-a-crate": "::x" } }"#).unwrap_err();
+    serde_json::from_str::<CratePaths>(r#"{ "regress": "Vec<u8>" }"#).unwrap_err();
+    serde_json::from_str::<CratePaths>(r#"{ "not-a-crate": "::x" }"#).unwrap_err();
 }
