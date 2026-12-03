@@ -2224,8 +2224,7 @@ pub(crate) enum ArrayElements<'a, Id> {
 
 impl<Id> ArrayElements<'_, Id> {
     /// The element count as an inclusive minimum and an optional
-    /// maximum. Unknown elements leave a schema unconstrained rather
-    /// than wrong.
+    /// maximum, which the walk may know even for unknown elements.
     pub(crate) fn bounds(&self) -> (usize, Option<usize>) {
         match self {
             ArrayElements::Of { min, max, .. } | ArrayElements::Unknown { min, max } => {

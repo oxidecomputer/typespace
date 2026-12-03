@@ -43,6 +43,9 @@
 //! [`OffenderReason::SchemaKeyword`] is a JSON schema constraint that
 //! schemars cannot report faithfully, so `JsonSchema` is refused rather
 //! than emitted with the constraint silently dropped.
+//! [`OffenderReason::RestElementsUnknown`] is a tuple struct whose rest
+//! has no element type the schema can name, refused for the same
+//! reason.
 //!
 //! One offending type reachable along several paths reports once per
 //! path. Conflicts are not deduplicated to a root cause, so a single
@@ -601,6 +604,13 @@ impl<Id: std::fmt::Display> std::fmt::Display for TraitConflict<Id> {
                  required trait `{required}`: its JSON schema constraint \
                  uses `{keyword}`, which a draft-07 schema cannot report"
             )?,
+            OffenderReason::RestElementsUnknown { fixed } => write!(
+                f,
+                "the tuple struct with id `{offender}` cannot implement \
+                 the required trait `{required}`: the rest after its \
+                 {fixed} fixed fields serializes elements of a type the \
+                 schema cannot name"
+            )?,
         }
         // Render the chain innermost first, rustc style: each hop names
         // the type that passed the requirement along and the relation it
@@ -846,6 +856,18 @@ pub enum OffenderReason {
         /// The first keyword schemars cannot hold, `prefixItems` say,
         /// or the parse error for a schema schemars cannot read at all.
         keyword: String,
+    },
+    /// A tuple struct whose rest serializes elements of a type the
+    /// schema cannot name: a native type, a unit struct's constant
+    /// array, or an alias chain that cycles through a `Box`. The
+    /// `JsonSchema` impl describes the rest by its element
+    /// type in `additionalItems`, so a rest with no nameable element
+    /// type has no faithful description. Give the rest a type the walk
+    /// can see into, a `Vec` say, or do not ask this type for
+    /// `JsonSchema`.
+    RestElementsUnknown {
+        /// The number of fixed fields before the rest.
+        fixed: usize,
     },
 }
 

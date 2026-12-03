@@ -8201,9 +8201,10 @@ fn test_optional_nullable_custom_default() {
 // The remainder's element count is read by walking its type, and that
 // walk follows aliases and boxes, so it can reach an id it already
 // passed. `query_api`'s has_impl_survives_an_alias_cycle_through_a_box
-// builds the same loop and finalize accepts it. Without a guard the
-// walk never returns. No runtime coverage: `type A = Box<A>;` has no
-// finite Rust value, so the rendered code cannot compile.
+// builds the same loop. Without a guard the walk never returns; with
+// one, the rest has no element type to name and `JsonSchema` is
+// refused. No runtime coverage: `type A = Box<A>;` has no finite Rust
+// value, so the rendered code cannot compile.
 #[test]
 fn test_tuple_struct_rest_cycles_through_a_box() {
     let builder = typespace_builder!(
@@ -8213,15 +8214,15 @@ fn test_tuple_struct_rest_cycles_through_a_box() {
             struct T(String, #[flatten] A);
         }
     );
-    let ts = builder
-        .finalize(no_cycles)
-        .expect("finalize accepts the graph");
-    let rendered = common::codespace(&ts).into_stream().to_string();
-
-    // The fixed field is still guaranteed; an unknown remainder count
-    // leaves the upper end open.
-    assert!(rendered.contains("min_items : :: std :: option :: Option :: Some (1u32)"));
-    assert!(!rendered.contains("max_items"));
+    let Err(Error::TraitConflicts { conflicts }) = builder.finalize(no_cycles) else {
+        panic!("expected finalize to refuse JsonSchema on a cycling rest");
+    };
+    assert_eq!(conflicts.len(), 1, "{conflicts:#?}");
+    assert_eq!(conflicts[0].offender, "T");
+    assert!(matches!(
+        conflicts[0].reason,
+        OffenderReason::RestElementsUnknown { fixed: 1 }
+    ));
 }
 
 // A rest contributes its own element count to the tuple's bounds: a
@@ -8447,11 +8448,13 @@ fn test_tuple_struct_rest_items() {
     }
 }
 
-// A rest the walk cannot see into leaves `additionalItems`
-// unconstrained rather than wrong: a native type hides its elements, a
-// container with a schema of its own may hold an element type with
-// none, which no schema could name, and a unit struct's constant array
-// holds values rather than types, though its length is exact.
+// A rest whose elements the schema cannot name gets no `JsonSchema`
+// rather than an unconstrained `additionalItems`. A native type hides
+// its elements and a unit struct's constant array holds values rather
+// than types, so finalize refuses those outright. A container with a
+// schema of its own may hold an element type with none; the container
+// is granted the trait on its own terms, and the tuple struct loses it
+// to the element the impl would have named.
 #[test]
 fn test_tuple_struct_rest_unknown_items() {
     let builder = typespace_builder!(
@@ -8471,27 +8474,40 @@ fn test_tuple_struct_rest_unknown_items() {
             struct Constant(u32, #[flatten] Tail);
         }
     );
-    let ts = builder.finalize(no_cycles).expect("finalize typespace");
-
-    #[check_and_include(
-        "tests/output/test_tuple_struct_rest_unknown_items.rs",
-        common::codespace(&ts).into_stream()
-    )]
-    fn inner() {
-        for schema in [
-            serde_json::to_value(schemars::schema_for!(import::Behind)).unwrap(),
-            serde_json::to_value(schemars::schema_for!(import::Elementless)).unwrap(),
-        ] {
-            assert_eq!(schema["additionalItems"], serde_json::json!(true));
-            assert_eq!(schema["minItems"], 1);
-            assert!(schema.get("maxItems").is_none());
-        }
-
-        let schema = serde_json::to_value(schemars::schema_for!(import::Constant)).unwrap();
-        assert_eq!(schema["additionalItems"], serde_json::json!(true));
-        assert_eq!(schema["minItems"], 3);
-        assert_eq!(schema["maxItems"], 3);
+    let Err(Error::TraitConflicts { conflicts }) = builder.finalize(no_cycles) else {
+        panic!("expected finalize to refuse JsonSchema on every rest");
+    };
+    assert_eq!(conflicts.len(), 3, "{conflicts:#?}");
+    for conflict in &conflicts {
+        assert_eq!(conflict.required, TypespaceTrait::JsonSchema);
     }
+
+    for offender in ["Behind", "Constant"] {
+        let conflict = conflicts
+            .iter()
+            .find(|conflict| conflict.offender == offender)
+            .unwrap_or_else(|| panic!("no conflict names {offender}: {conflicts:#?}"));
+        assert!(matches!(
+            conflict.reason,
+            OffenderReason::RestElementsUnknown { fixed: 1 }
+        ));
+    }
+
+    // The element's conflict reaches it through the tuple struct and its
+    // rest.
+    let conflict = conflicts
+        .iter()
+        .find(|conflict| {
+            matches!(
+                &conflict.reason,
+                OffenderReason::NativeMissingImpl { type_name } if type_name == "super::NoSchema"
+            )
+        })
+        .unwrap_or_else(|| panic!("no conflict names the element: {conflicts:#?}"));
+    assert_eq!(conflict.path.len(), 2, "{conflict:#?}");
+    assert_eq!(conflict.path[0].type_id, "Elementless");
+    assert!(matches!(conflict.path[0].relation, Relation::Element));
+    assert!(matches!(conflict.path[1].relation, Relation::Element));
 }
 
 // A default value has to supply as many elements as the tuple accepts:

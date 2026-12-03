@@ -214,7 +214,7 @@ use crate::build::{
 use crate::error::{Error, OffenderReason, PathStep, Relation, RequirementOrigin, TraitConflict};
 use crate::repr::PropertyRepr;
 use crate::settings::{ContainerType, OptionalNullable, Settings, path_text};
-use crate::{Obligation, TraitProvision, TypespaceTrait, TypespaceTraitSet};
+use crate::{ArrayElements, Obligation, TraitProvision, TypespaceTrait, TypespaceTraitSet};
 
 /// A contained child edge classified against the settings.
 ///
@@ -517,6 +517,9 @@ pub(crate) fn leaf_provides<Id>(
 enum Feasibility<Id> {
     /// The type derives the trait as long as every contained child does.
     IfAllChildren,
+    /// Every contained child, and these further types, which the impl
+    /// names without their being children of the type.
+    IfAllChildrenAnd(Vec<Obligation<Id>>),
     /// The type requires some (or none! but usually not all) of its children
     /// to implement the trait.
     IfSomeChildren(Vec<Obligation<Id>>),
@@ -661,7 +664,12 @@ where
             }
         }
 
-        Type::TupleStruct(TupleStruct { common, .. }) => {
+        Type::TupleStruct(TupleStruct {
+            common,
+            fields,
+            rest,
+            ..
+        }) => {
             match trait_name {
                 // Neither has a derive, and neither has a sensible
                 // manual rendering: a struct's fields have no implied
@@ -678,6 +686,39 @@ where
                         Feasibility::IfAllChildren
                     }
                 }
+                // The impl describes the rest by its element type, in
+                // `additionalItems`, so that type needs the trait too. The
+                // rest itself is a child and provides the trait on its own
+                // terms, which for a container with an unconditional
+                // provision says nothing about the element.
+                TypespaceTrait::JsonSchema => match rest {
+                    None => Feasibility::IfAllChildren,
+                    Some(rest_id) => match crate::array_elements(types, rest_id) {
+                        Some(ArrayElements::Of { element, .. }) => {
+                            Feasibility::IfAllChildrenAnd(vec![Obligation {
+                                required: TypespaceTrait::JsonSchema,
+                                path: vec![
+                                    PathStep {
+                                        type_id: type_id.clone(),
+                                        relation: Relation::Element,
+                                    },
+                                    PathStep {
+                                        type_id: rest_id.clone(),
+                                        relation: Relation::Element,
+                                    },
+                                ],
+                                target: element.clone(),
+                            }])
+                        }
+                        // check_type_structure refused a rest that is not a
+                        // sequence.
+                        Some(ArrayElements::Unknown { .. }) | None => {
+                            Feasibility::Impossible(OffenderReason::RestElementsUnknown {
+                                fixed: fields.len(),
+                            })
+                        }
+                    },
+                },
                 _ => Feasibility::IfAllChildren,
             }
         }
@@ -1167,6 +1208,11 @@ where
                             );
                         }
                     }
+                    Feasibility::IfAllChildrenAnd(obligations) => {
+                        built_traits.add(trait_name);
+                        all_children.push(trait_name);
+                        some_children.push((trait_name, obligations));
+                    }
                     Feasibility::IfSomeChildren(obligations) => {
                         built_traits.add(trait_name);
                         if !obligations.is_empty() {
@@ -1254,14 +1300,17 @@ where
             // that trait don't need to worry about wrapped types (as we do
             // above) only due to the traits that might appear here: Default,
             // FromStr, and Display--none of which propagate through a struct's
-            // optional Option fields. For the same reason, we don't need to
-            // consider supertraits because none of those traits have any.
+            // optional Option fields--and JsonSchema, whose one obligation
+            // names a tuple struct's rest element, never a property. For the
+            // same reason, we don't need to consider supertraits because none
+            // of those traits have any.
             for (trait_name, obligations) in some_children {
                 assert!(
                     &[
                         TypespaceTrait::Display,
                         TypespaceTrait::FromStr,
-                        TypespaceTrait::Default
+                        TypespaceTrait::Default,
+                        TypespaceTrait::JsonSchema,
                     ]
                     .contains(&trait_name)
                 );
@@ -1691,9 +1740,37 @@ fn provides<Id>(
 where
     Id: Clone + Ord + std::fmt::Debug + std::fmt::Display,
 {
-    let mut child_has = |child: &Id| {
+    let child_has = |child: &Id| {
         has.get(child)
             .is_some_and(|traits| traits.contains(&trait_name))
+    };
+    let obligations_met = |obligations: &[Obligation<Id>]| {
+        obligations.iter().all(
+            |Obligation {
+                 required, target, ..
+             }| {
+                has.get(target)
+                    .is_some_and(|traits| traits.contains(required))
+            },
+        )
+    };
+    let all_children_have = |obligations: &[Obligation<Id>]| {
+        let charges_met = trait_name != TypespaceTrait::Deserialize
+            || deserialize_charges(type_id, ty, types, settings, default_checks)
+                .iter()
+                .all(|(_, obligation)| obligations_met(std::slice::from_ref(obligation)));
+        charges_met
+            && obligations_met(obligations)
+            && classify_edges(ty, types, settings)
+                .into_iter()
+                .all(|edge| match edge {
+                    Edge::Wrapped {
+                        container,
+                        value_id,
+                        ..
+                    } => container_provides(container, trait_name, || child_has(&value_id)),
+                    Edge::Plain(_, child_id) => child_has(&child_id),
+                })
     };
 
     if ty.is_named() {
@@ -1705,48 +1782,16 @@ where
             // Granting Deserialize also requires what #[serde(default)] and
             // the defaults:: functions call: the same requirements the
             // required phase applies when the trait arrives.
-            Feasibility::IfAllChildren => {
-                let charges_met = trait_name != TypespaceTrait::Deserialize
-                    || deserialize_charges(type_id, ty, types, settings, default_checks)
-                        .iter()
-                        .all(
-                            |(
-                                _,
-                                Obligation {
-                                    required, target, ..
-                                },
-                            )| {
-                                has.get(target)
-                                    .is_some_and(|traits| traits.contains(required))
-                            },
-                        );
-                charges_met
-                    && classify_edges(ty, types, settings)
-                        .into_iter()
-                        .all(|edge| match edge {
-                            Edge::Wrapped {
-                                container,
-                                value_id,
-                                ..
-                            } => container_provides(container, trait_name, || child_has(&value_id)),
-                            Edge::Plain(_, child_id) => child_has(&child_id),
-                        })
-            }
+            Feasibility::IfAllChildren => all_children_have(&[]),
+            Feasibility::IfAllChildrenAnd(obligations) => all_children_have(&obligations),
             // Each obligation names the trait its target must have,
             // which is not always the trait being asked about here: a
             // default value renders inside one impl and may oblige
             // another trait of what it constructs.
-            Feasibility::IfSomeChildren(obligations) => obligations.iter().all(
-                |Obligation {
-                     required, target, ..
-                 }| {
-                    has.get(target)
-                        .is_some_and(|traits| traits.contains(required))
-                },
-            ),
+            Feasibility::IfSomeChildren(obligations) => obligations_met(&obligations),
         }
     } else {
-        unnamed_provides(ty, trait_name, settings, &mut child_has)
+        unnamed_provides(ty, trait_name, settings, &mut |child| child_has(child))
     }
 }
 
@@ -1845,12 +1890,29 @@ fn desired_resolution<Id>(
         return;
     }
 
-    // An inverse lookup table from child to parents.
+    // An inverse lookup table from child to parents. A type whose impl
+    // names a type that is not its child, a tuple struct's rest element,
+    // is a parent of that type as well, so the element's loss reaches
+    // the impl even when the child between them keeps the trait.
     let referrers = types.iter().fold(
         BTreeMap::<_, Vec<_>>::new(),
         |mut referrers, (type_id, ty)| {
             for child in ty.children() {
                 referrers.entry(child).or_default().push(type_id.clone());
+            }
+            if ty.is_named() {
+                for trait_name in desired.iter() {
+                    if let Feasibility::IfAllChildrenAnd(obligations) =
+                        feasibility(types, type_id, ty, *trait_name, settings, default_checks)
+                    {
+                        for obligation in obligations {
+                            referrers
+                                .entry(obligation.target)
+                                .or_default()
+                                .push(type_id.clone());
+                        }
+                    }
+                }
             }
             referrers
         },
@@ -1964,7 +2026,7 @@ fn desired_resolution<Id>(
 mod tests {
     use super::from_string_irrefutable;
     use crate::{
-        Typespace, TypespaceBuilder, TypespaceTrait, TypespaceTraitSet,
+        TraitProvision, Typespace, TypespaceBuilder, TypespaceTrait, TypespaceTraitSet,
         build::{JsonValue, Native, NewtypeConstraints, NewtypeStruct, TupleStruct, Type},
         error::{Error, OffenderReason, Relation, RequirementOrigin},
         no_cycles,
@@ -5024,6 +5086,26 @@ mod tests {
             .unwrap();
         let ts = builder.finalize(no_cycles).unwrap();
         assert_eq!(built_traits(&ts, "T"), trait_set([TypespaceTrait::Clone]));
+    }
+
+    /// A tuple struct's JsonSchema impl names its rest's element type,
+    /// which is not its child, so the element's loss has to reach it
+    /// even when the rest, a container with an unconditional provision,
+    /// keeps the trait.
+    #[test]
+    fn probe_tuple_struct_rest_element_loss_reaches_the_tuple() {
+        let builder = typespace_builder!(
+            minimal_with_desired([TypespaceTrait::JsonSchema]).with_vec_type(
+                ContainerType::new("super::OpaqueVec", [TypespaceTraitSet::empty()])
+                    .with_provision(TypespaceTrait::JsonSchema, TraitProvision::Always),
+            ),
+            {
+                native super::NoSchema: !JsonSchema;
+                struct Elementless(u32, #[flatten] Vec<super::NoSchema>);
+            }
+        );
+        let ts = builder.finalize(no_cycles).unwrap();
+        assert_eq!(built_traits(&ts, "Elementless"), trait_set([]));
     }
 
     /// an alias to a container keeps unconditional Default.

@@ -9,7 +9,7 @@ use quote::{format_ident, quote};
 
 use crate::build::{JsonValue, Type, TypeCommon, TypeCommonBuilt, integer_width, validate_ident};
 use crate::error::{Error, NameAxis};
-use crate::json_schema::{Attribute, Base, JsonSchemaImpl, RestElements};
+use crate::json_schema::{Attribute, Base, JsonSchemaImpl};
 use crate::output::Outputspace;
 use crate::serde_attrs::SerdeDerives;
 use crate::settings::{GeneratedCrate, Settings};
@@ -1253,11 +1253,9 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
         let json_schema_impl = traits.remove(TypespaceTrait::JsonSchema).then(|| {
             let len = fields.len();
 
-            // The rest's elements are what the schema can say about the
-            // items past the fixed fields: their type is `additionalItems`
-            // when the walk names it and it has a schema. Elements the
-            // walk cannot describe are left unconstrained rather than
-            // described wrongly.
+            // The rest's elements are described by their type in
+            // `additionalItems`; finalize granted the trait only when that
+            // type is one the walk names and it has the trait too.
             let (rest_elements, min, max) = match rest.as_ref() {
                 None => (None, len, Some(len)),
                 Some(rest_id) => {
@@ -1265,27 +1263,16 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
                         .array_elements(rest_id)
                         .expect("finalize checked that the rest is a sequence");
                     let (rest_min, rest_max) = elements.bounds();
-                    let rest_elements = match elements {
-                        ArrayElements::Of { element, .. }
-                            if has_trait(
-                                typespace.types,
-                                typespace.settings,
-                                element,
-                                TypespaceTrait::JsonSchema,
-                                &mut BTreeSet::new(),
-                            ) =>
-                        {
-                            RestElements::Of(typespace.render_ident(element, out))
-                        }
-
-                        ArrayElements::Of { .. } | ArrayElements::Unknown { .. } => {
-                            // We know there's something there, but we don't
-                            // really know what...
-                            RestElements::Unconstrained
+                    let element = match elements {
+                        ArrayElements::Of { element, .. } => element,
+                        ArrayElements::Unknown { .. } => {
+                            unreachable!(
+                                "finalize refuses JsonSchema on a rest of unknown elements"
+                            )
                         }
                     };
                     (
-                        Some(rest_elements),
+                        Some(typespace.render_ident(element, out)),
                         len + rest_min,
                         rest_max.map(|max| len + max),
                     )
