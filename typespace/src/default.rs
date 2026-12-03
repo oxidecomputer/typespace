@@ -1829,11 +1829,11 @@ mod tests {
         assert_eq!(
             walk(&types, &settings, "any", &value),
             quote! {
-                ::serde_json::Value::Array(vec![
+                ::serde_json::Value::Array([
                     ::serde_json::Value::Number(::serde_json::Number::from(8i64)),
                     ::serde_json::Value::Number(::serde_json::Number::from(6i64)),
                     ::serde_json::Value::Number(::serde_json::Number::from(7i64))
-                ])
+                ].into_iter().collect())
             }
             .to_string()
         );

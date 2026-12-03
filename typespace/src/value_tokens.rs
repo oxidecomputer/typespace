@@ -51,7 +51,7 @@ pub fn value_tokens(value: &serde_json::Value, serde_json: &TokenStream) -> Toke
         serde_json::Value::Array(values) => {
             let elems = values.iter().map(|value| value_tokens(value, serde_json));
             quote! {
-                #serde_json::Value::Array(vec![#(#elems),*])
+                #serde_json::Value::Array([#(#elems),*].into_iter().collect())
             }
         }
         serde_json::Value::Object(map) => {

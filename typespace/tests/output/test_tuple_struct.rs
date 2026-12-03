@@ -76,12 +76,16 @@ impl ::schemars::JsonSchema for MyTupleStruct {
                     title: Some("MyTupleStruct".to_string()),
                     default: Some(
                         ::serde_json::Value::Array(
-                            vec![
+                            [
                                 ::serde_json::Value::String("one".to_string()),
-                                ::serde_json::Value::Number(::serde_json::Number::from(2i64)),
+                                ::serde_json::Value::Number(
+                                    ::serde_json::Number::from(2i64),
+                                ),
                                 ::serde_json::Value::String("three".to_string()),
-                                ::serde_json::Value::String("four".to_string())
-                            ],
+                                ::serde_json::Value::String("four".to_string()),
+                            ]
+                                .into_iter()
+                                .collect(),
                         ),
                     ),
                     ..Default::default()
