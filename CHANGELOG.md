@@ -2,13 +2,7 @@
 
 ## Next
 
-* `Settings` and its component types (`ContainerType`, `CratePaths`,
-  `TraitSpec`, `ForeignTrait`, `TypespaceTrait`, `TraitProvision`, and the
-  `Optional*`, `Std`, and `GeneratedCrate` settings) do not implement
-  `Deserialize` (#40), so this breaks typespace's API: consumers build
-  settings in code, from a preset and the `with_` methods, and the data forms
-  (`like`/`path`/`obligations`, the `CratePaths` map, kebab-case enum names)
-  are gone. `typespace` no longer depends on `serde` directly.
+* `Settings` loses `serde::Deserialize`
 * `Default` is no longer claimed for `::std::num::NonZero*` integers (because
   they don't implement it)
 * A string length or item count bound past `u32::MAX`, which schemars 0.8
