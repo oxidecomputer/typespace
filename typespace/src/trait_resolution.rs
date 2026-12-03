@@ -285,8 +285,8 @@ fn classify_edges<'a, Id: Clone + Ord + std::fmt::Debug + std::fmt::Display>(
 ///
 /// The walk is private to this module. Finalize reaches it through
 /// [`TypespaceBuilder::has_trait`] and a finalized typespace through
-/// [`Typespace::has_trait`]; the renderer holds neither, so rendering
-/// reads only the trait sets resolution recorded.
+/// [`Typespace::has_trait`]; it cannot (and should not) be called during
+/// rendering.
 fn has_trait<Id>(
     types: &BTreeMap<Id, Type<Id>>,
     settings: &Settings,

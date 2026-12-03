@@ -1018,8 +1018,17 @@ impl<Id> TupleStruct<Id> {
         self
     }
 
-    /// Set the type, necessarily array-shaped, that stores items beyond
-    /// the positional fields.
+    /// Set the type that stores items beyond the positional fields.
+    ///
+    /// The rest serializes as a sequence on the end of the tuple, so it must
+    /// be a type that serializes as a sequence over a single element type.
+    /// Finalize refuses anything else with
+    /// [`Error::InvalidRest`](crate::error::Error::InvalidRest).
+    ///
+    /// `JsonSchema` describes the schema for remaining elements by the
+    /// type of the element (e.g. `T` for `Vec<T>`). If the element type
+    /// cannot be inferred (e.g. for a native type), the struct cannot
+    /// implement `JsonSchema`.
     pub fn rest(mut self, rest: Id) -> Self {
         self.rest = Some(rest);
         self
@@ -1264,7 +1273,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
                         .array_elements(rest_id)
                         .expect("finalize checked that the rest is a sequence");
                     let (rest_min, rest_max) = elements.bounds();
-                    let element = match elements {
+                    let rest_element_id = match elements {
                         ArrayElements::Of { element, .. } => element,
                         ArrayElements::Unknown { .. } => {
                             unreachable!(
@@ -1273,7 +1282,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
                         }
                     };
                     (
-                        Some(typespace.render_ident(element, out)),
+                        Some(typespace.render_ident(rest_element_id, out)),
                         len + rest_min,
                         rest_max.map(|max| len + max),
                     )
