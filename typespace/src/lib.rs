@@ -277,10 +277,7 @@ use crate::settings::{GeneratedCrate, OptionalNullable, Settings, Std};
 /// the required traits among its `impls` (or leave them unknown). A
 /// requirement that a type cannot satisfy--`Ord` on a float, say--produces an
 /// error.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Deserialize, strum::EnumIter,
-)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, strum::EnumIter)]
 #[non_exhaustive]
 pub enum TypespaceTrait {
     Deserialize,
@@ -457,7 +454,7 @@ impl std::fmt::Display for TypespaceTrait {
 ///
 /// Build one with [`TypespaceTraitSet::empty`] and [`TypespaceTraitSet::add`],
 /// or collect from an iterator of traits.
-#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct TypespaceTraitSet(BTreeSet<TypespaceTrait>);
 
 impl FromIterator<TypespaceTrait> for TypespaceTraitSet {
@@ -523,8 +520,7 @@ impl TypespaceTraitSet {
 /// valid schema is worse than a compile error naming the real missing impl,
 /// and a desired trait is never granted from it, because granting one on a
 /// guess emits a derive nobody asked for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TraitProvision {
     /// No impl exists, irrespective of what the type parameters implement.
     Never,

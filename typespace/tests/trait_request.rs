@@ -226,25 +226,3 @@ fn a_bounded_foreign_derive_conflicts_naming_the_derive() {
         "{ord}"
     );
 }
-
-/// Settings data lists foreign derives as text, read through `parse`.
-#[test]
-fn foreign_derives_deserialize() {
-    let settings = serde_json::from_str::<Settings>(&format!(
-        r#"{{ "extra_derives": ["{FOREIGN}", "{FOREIGN}: Ord"] }}"#
-    ))
-    .unwrap();
-    assert_eq!(settings.extra_derives.len(), 2);
-    assert!(settings.extra_derives[0].bounds().is_empty());
-    assert!(
-        settings.extra_derives[1]
-            .bounds()
-            .contains(&TypespaceTrait::Ord)
-    );
-
-    serde_json::from_str::<Settings>(r#"{ "extra_derives": ["Hash"] }"#).unwrap_err();
-    let bare = serde_json::from_str::<Settings>(r#"{ "extra_derives": ["Deftly"] }"#).unwrap();
-    assert_eq!(path_of(&bare.extra_derives[0]), "Deftly");
-    serde_json::from_str::<Settings>(&format!(r#"{{ "extra_derives": ["{FOREIGN}: Deftly"] }}"#))
-        .unwrap_err();
-}

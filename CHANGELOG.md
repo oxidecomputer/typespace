@@ -2,6 +2,7 @@
 
 ## Next
 
+* `Settings` loses `serde::Deserialize`
 * `Default` is no longer claimed for `::std::num::NonZero*` integers (because
   they don't implement it)
 * A string length or item count bound past `u32::MAX`, which schemars 0.8
