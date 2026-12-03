@@ -17,8 +17,9 @@
   settings data, now `json-schema08`), and the `CratePaths` key (`schemars`,
   now `schemars08`) change. A derive written as `schemars::JsonSchema` is still
   recognized, and generated output is unchanged.
-* `TypespaceTraitSet::remove_json_schema` removes the `JsonSchema` traits from
-  a set and returns them.
+* `TypespaceTraitSet::json_schema` lists the `JsonSchema` traits in a set and
+  `remove_json_schema` removes and returns them. A bare `JsonSchema` is not a
+  foreign derive: it names no schemars version.
 
 ## [0.1.4] - 2026-11-23
 

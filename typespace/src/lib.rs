@@ -492,13 +492,22 @@ impl TypespaceTraitSet {
         self.0.remove(&tt)
     }
 
-    /// Removes the `JsonSchema` traits in the set, one per schemars
-    /// version, and returns them.
-    pub fn remove_json_schema(&mut self) -> Vec<TypespaceTrait> {
+    /// The `JsonSchema` traits in the set, one per schemars version.
+    pub fn json_schema(&self) -> Vec<TypespaceTrait> {
         [TypespaceTrait::JsonSchema08]
             .into_iter()
-            .filter(|tt| self.0.remove(tt))
+            .filter(|tt| self.0.contains(tt))
             .collect()
+    }
+
+    /// Removes the `JsonSchema` traits from the set, one per schemars
+    /// version, and returns them.
+    pub fn remove_json_schema(&mut self) -> Vec<TypespaceTrait> {
+        let found = self.json_schema();
+        for tt in &found {
+            self.0.remove(tt);
+        }
+        found
     }
 
     pub fn is_empty(&self) -> bool {

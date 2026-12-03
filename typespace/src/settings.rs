@@ -902,6 +902,15 @@ impl ForeignTrait {
                  `with_required_trait(TypespaceTrait::{trait_})`"
             )));
         }
+        // Every schemars version names its trait `JsonSchema`, so the bare
+        // name says nothing about which one; the modeled trait does.
+        if path.trim() == "JsonSchema" {
+            return Err(invalid(
+                "`JsonSchema` names no schemars version; request \
+                 `with_required_trait(TypespaceTrait::JsonSchema08)`"
+                    .to_string(),
+            ));
+        }
         let parsed = syn::parse_str::<syn::Path>(path.trim())
             .map_err(|err| invalid(format!("not a Rust path: {err}")))?;
         Ok(Self {
