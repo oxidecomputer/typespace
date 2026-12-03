@@ -38,7 +38,7 @@ impl SerdeDerives {
         Self {
             serialize: traits.contains(&TypespaceTrait::Serialize),
             deserialize: traits.contains(&TypespaceTrait::Deserialize),
-            jsonschema: traits.contains(&TypespaceTrait::JsonSchema),
+            jsonschema: !traits.clone().remove_json_schema().is_empty(),
         }
     }
 

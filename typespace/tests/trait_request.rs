@@ -73,7 +73,7 @@ fn parse_recognizes_a_modeled_trait() {
         "::std::cmp::Ord",
         "std::cmp::Ord",
         "::serde::Serialize",
-        "JsonSchema",
+        "JsonSchema08",
         "::schemars::JsonSchema",
     ] {
         assert!(
@@ -96,11 +96,11 @@ fn from_path_ignores_token_spacing() {
         ":: schemars :: JsonSchema",
         "::schemars::JsonSchema",
         "schemars::JsonSchema",
-        " JsonSchema ",
+        " JsonSchema08 ",
     ] {
         assert_eq!(
             TypespaceTrait::from_path(spelling),
-            Some(TypespaceTrait::JsonSchema),
+            Some(TypespaceTrait::JsonSchema08),
             "{spelling}"
         );
     }

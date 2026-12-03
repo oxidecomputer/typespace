@@ -297,13 +297,16 @@ pub enum TypespaceTrait {
     PartialEq,
     PartialOrd,
     Default,
+    /// schemars 0.8's `JsonSchema` trait. The Rust trait keeps its name; this
+    /// variant names the version.
+    ///
     /// A map's key is treated as bound by this trait, which schemars 1.x
     /// requires and schemars 0.8 does not: 0.8 renders a map key as a
     /// schema string whatever the key type is, so its map impls bound
-    /// only the value. typespace tracks one JsonSchema across both, and
+    /// only the value. typespace tracks one `JsonSchema08` across both, and
     /// states the stronger form, so a 0.8 consumer whose map key lacks
     /// the trait is refused a typespace that would have compiled.
-    JsonSchema,
+    JsonSchema08,
 }
 
 impl TypespaceTrait {
@@ -325,8 +328,8 @@ impl TypespaceTrait {
                     quote! { #serde::Deserialize }
                 }
                 // Written without its leading `::` under this setting.
-                TypespaceTrait::JsonSchema => {
-                    let schemars = out.crate_path(GeneratedCrate::Schemars);
+                TypespaceTrait::JsonSchema08 => {
+                    let schemars = out.crate_path(GeneratedCrate::Schemars08);
                     let unrooted = schemars.to_string().trim_start_matches("::").to_string();
                     let schemars = syn::parse_str::<syn::Path>(&unrooted)
                         .expect("a crate path without its leading colons is a path");
@@ -360,8 +363,8 @@ impl TypespaceTrait {
                     let serde = out.crate_path(GeneratedCrate::Serde);
                     quote! { #serde::Deserialize }
                 }
-                TypespaceTrait::JsonSchema => {
-                    let schemars = out.crate_path(GeneratedCrate::Schemars);
+                TypespaceTrait::JsonSchema08 => {
+                    let schemars = out.crate_path(GeneratedCrate::Schemars08);
                     quote! { #schemars::JsonSchema }
                 }
                 TypespaceTrait::Ord => quote! { Ord },
@@ -386,7 +389,7 @@ impl TypespaceTrait {
             TypespaceTrait::Debug => "::std::fmt::Debug",
             TypespaceTrait::Serialize => "::serde::Serialize",
             TypespaceTrait::Deserialize => "::serde::Deserialize",
-            TypespaceTrait::JsonSchema => "::schemars::JsonSchema",
+            TypespaceTrait::JsonSchema08 => "::schemars::JsonSchema",
             TypespaceTrait::Display => "::std::fmt::Display",
             TypespaceTrait::FromStr => "::std::str::FromStr",
             TypespaceTrait::Eq => "::std::cmp::Eq",
@@ -436,7 +439,7 @@ impl std::fmt::Display for TypespaceTrait {
             TypespaceTrait::Debug => "Debug",
             TypespaceTrait::Serialize => "Serialize",
             TypespaceTrait::Deserialize => "Deserialize",
-            TypespaceTrait::JsonSchema => "JsonSchema",
+            TypespaceTrait::JsonSchema08 => "JsonSchema08",
             TypespaceTrait::Display => "Display",
             TypespaceTrait::FromStr => "FromStr",
             TypespaceTrait::Eq => "Eq",
@@ -487,6 +490,15 @@ impl TypespaceTraitSet {
 
     pub fn remove(&mut self, tt: TypespaceTrait) -> bool {
         self.0.remove(&tt)
+    }
+
+    /// Removes the `JsonSchema` traits in the set, one per schemars
+    /// version, and returns them.
+    pub fn remove_json_schema(&mut self) -> Vec<TypespaceTrait> {
+        [TypespaceTrait::JsonSchema08]
+            .into_iter()
+            .filter(|tt| self.0.remove(tt))
+            .collect()
     }
 
     pub fn is_empty(&self) -> bool {

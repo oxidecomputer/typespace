@@ -347,7 +347,7 @@ fn test_tuple_struct() {
             .with_required_trait(TypespaceTrait::Default)
             .with_required_trait(TypespaceTrait::Deserialize)
             .with_required_trait(TypespaceTrait::Serialize)
-            .with_required_trait(TypespaceTrait::JsonSchema),
+            .with_required_trait(TypespaceTrait::JsonSchema08),
         {
             #[default = ["one", 2, "three", "four"]]
             struct MyTupleStruct(String, u32, #[flatten] Vec<String>);
@@ -932,7 +932,7 @@ fn test_native_type() {
             + Debug
             + Serialize
             + Deserialize
-            + JsonSchema
+            + JsonSchema08
             + Ord
             + PartialOrd
             + Eq
@@ -5925,7 +5925,7 @@ fn test_render_constrained_newtype_integer() {
     ]
     .into_iter()
     .fold(
-        Settings::typical().with_required_trait(TypespaceTrait::JsonSchema),
+        Settings::typical().with_required_trait(TypespaceTrait::JsonSchema08),
         Settings::with_desired_trait,
     );
     let builder = typespace_builder!(settings, {
@@ -6056,7 +6056,7 @@ fn test_render_constrained_newtype_float() {
     ]
     .into_iter()
     .fold(
-        Settings::typical().with_required_trait(TypespaceTrait::JsonSchema),
+        Settings::typical().with_required_trait(TypespaceTrait::JsonSchema08),
         Settings::with_desired_trait,
     );
     let builder = typespace_builder!(settings, {
@@ -6142,7 +6142,7 @@ fn test_render_constrained_newtype_float() {
 fn test_render_constrained_newtype_allow_list() {
     let settings = Settings::typical()
         .with_desired_trait(TypespaceTrait::PartialEq)
-        .with_desired_trait(TypespaceTrait::JsonSchema);
+        .with_desired_trait(TypespaceTrait::JsonSchema08);
     let ts = typespace_builder!(settings, {
         #[allow = ["tomax", "xamot"]]
         struct ConstrainedString(String);
@@ -6563,20 +6563,20 @@ fn schema_constrained_pair(
     builder
 }
 
-/// The conflict `finalize` reports when `JsonSchema` is required of a
+/// The conflict `finalize` reports when `JsonSchema08` is required of a
 /// newtype whose stored schema schemars cannot hold, checked down to
 /// the keyword it names.
 fn refused_keyword(schema: serde_json::Value) -> String {
     let builder = schema_constrained_pair(
-        Settings::minimal().with_required_trait(TypespaceTrait::JsonSchema),
+        Settings::minimal().with_required_trait(TypespaceTrait::JsonSchema08),
         schema,
     );
     let Err(Error::TraitConflicts { conflicts }) = builder.finalize(no_cycles) else {
-        panic!("a schema schemars cannot hold refuses JsonSchema");
+        panic!("a schema schemars cannot hold refuses JsonSchema08");
     };
     assert_eq!(conflicts.len(), 1, "{conflicts:#?}");
     let conflict = &conflicts[0];
-    assert_eq!(conflict.required, TypespaceTrait::JsonSchema);
+    assert_eq!(conflict.required, TypespaceTrait::JsonSchema08);
     assert_eq!(conflict.offender, "Pair");
     match &conflict.reason {
         OffenderReason::SchemaKeyword { keyword } => keyword.clone(),
@@ -6627,12 +6627,12 @@ fn json_schema_constraint_naming_another_draft_refuses_json_schema() {
     assert_eq!(keyword, "$schema");
 }
 
-/// The same schema with `JsonSchema` merely desired finalizes; the
+/// The same schema with `JsonSchema08` merely desired finalizes; the
 /// trait is withheld from the newtype and nothing else.
 #[test]
 fn json_schema_constraint_schemars_cannot_hold_withholds_desired_json_schema() {
     let builder = typespace_builder!(
-        Settings::minimal().with_desired_trait(TypespaceTrait::JsonSchema),
+        Settings::minimal().with_desired_trait(TypespaceTrait::JsonSchema08),
         {
             #[schema = {
                 "type": "array",
@@ -6646,7 +6646,7 @@ fn json_schema_constraint_schemars_cannot_hold_withholds_desired_json_schema() {
         .expect("a desired trait is withheld, not refused");
     assert!(
         !ts.get_type(&"Pair".to_string())
-            .has_impl(TypespaceTrait::JsonSchema)
+            .has_impl(TypespaceTrait::JsonSchema08)
     );
 }
 
@@ -7405,7 +7405,7 @@ fn string_constraint_patterns_have_unicode_semantics() {
             .with_required_trait(TypespaceTrait::Debug)
             .with_required_trait(TypespaceTrait::Serialize)
             .with_required_trait(TypespaceTrait::Deserialize)
-            .with_required_trait(TypespaceTrait::JsonSchema),
+            .with_required_trait(TypespaceTrait::JsonSchema08),
         {
             #[pattern = r"^\p{Letter}+\u{1F354}?$"]
             struct Word(String);
@@ -8143,7 +8143,7 @@ fn test_optional_nullable_custom_default() {
         ))
         .with_required_trait(TypespaceTrait::Debug)
         .with_required_trait(TypespaceTrait::Default)
-        .with_required_trait(TypespaceTrait::JsonSchema);
+        .with_required_trait(TypespaceTrait::JsonSchema08);
 
     let builder = typespace_builder!(settings, {
         #[default = { piggy_a: "roast beef", piggy_c: null }]
@@ -8202,20 +8202,20 @@ fn test_optional_nullable_custom_default() {
 // walk follows aliases and boxes, so it can reach an id it already
 // passed. `query_api`'s has_impl_survives_an_alias_cycle_through_a_box
 // builds the same loop. Without a guard the walk never returns; with
-// one, the rest has no element type to name and `JsonSchema` is
+// one, the rest has no element type to name and `JsonSchema08` is
 // refused. No runtime coverage: `type A = Box<A>;` has no finite Rust
 // value, so the rendered code cannot compile.
 #[test]
 fn test_tuple_struct_rest_cycles_through_a_box() {
     let builder = typespace_builder!(
-        Settings::minimal().with_required_trait(TypespaceTrait::JsonSchema),
+        Settings::minimal().with_required_trait(TypespaceTrait::JsonSchema08),
         {
             type A = Box<A>;
             struct T(String, #[flatten] A);
         }
     );
     let Err(Error::TraitConflicts { conflicts }) = builder.finalize(no_cycles) else {
-        panic!("expected finalize to refuse JsonSchema on a cycling rest");
+        panic!("expected finalize to refuse JsonSchema08 on a cycling rest");
     };
     assert_eq!(conflicts.len(), 1, "{conflicts:#?}");
     assert_eq!(conflicts[0].offender, "T");
@@ -8232,7 +8232,7 @@ fn test_tuple_struct_rest_bounds() {
     let builder = typespace_builder!(
         Settings::minimal()
             .with_std(Std::Unqualified)
-            .with_required_trait(TypespaceTrait::JsonSchema),
+            .with_required_trait(TypespaceTrait::JsonSchema08),
         {
             struct Fixed(u32, #[flatten] [u32; 3]);
         }
@@ -8310,7 +8310,7 @@ fn test_tuple_struct_rest_items() {
             .with_std(Std::Unqualified)
             .with_required_trait(TypespaceTrait::Serialize)
             .with_required_trait(TypespaceTrait::Deserialize)
-            .with_required_trait(TypespaceTrait::JsonSchema),
+            .with_required_trait(TypespaceTrait::JsonSchema08),
         {
             struct Tags(u32, #[flatten] Set<String>);
             struct Pair(u32, #[flatten] [bool; 2]);
@@ -8448,7 +8448,7 @@ fn test_tuple_struct_rest_items() {
     }
 }
 
-// A rest whose elements the schema cannot name gets no `JsonSchema`
+// A rest whose elements the schema cannot name gets no `JsonSchema08`
 // rather than an unconstrained `additionalItems`. A native type hides
 // its elements and a unit struct's constant array holds values rather
 // than types, so finalize refuses those outright. A container with a
@@ -8459,14 +8459,14 @@ fn test_tuple_struct_rest_items() {
 fn test_tuple_struct_rest_unknown_items() {
     let builder = typespace_builder!(
         Settings::minimal()
-            .with_required_trait(TypespaceTrait::JsonSchema)
+            .with_required_trait(TypespaceTrait::JsonSchema08)
             .with_vec_type(
                 ContainerType::new("super::OpaqueVec", [TypespaceTraitSet::empty()])
-                    .with_provision(TypespaceTrait::JsonSchema, TraitProvision::Always),
+                    .with_provision(TypespaceTrait::JsonSchema08, TraitProvision::Always),
             ),
         {
-            native super::Opaque: JsonSchema;
-            native super::NoSchema: !JsonSchema;
+            native super::Opaque: JsonSchema08;
+            native super::NoSchema: !JsonSchema08;
             struct Behind(u32, #[flatten] super::Opaque);
             struct Elementless(u32, #[flatten] Vec<super::NoSchema>);
             #[json = ["x", 2]]
@@ -8475,11 +8475,11 @@ fn test_tuple_struct_rest_unknown_items() {
         }
     );
     let Err(Error::TraitConflicts { conflicts }) = builder.finalize(no_cycles) else {
-        panic!("expected finalize to refuse JsonSchema on every rest");
+        panic!("expected finalize to refuse JsonSchema08 on every rest");
     };
     assert_eq!(conflicts.len(), 3, "{conflicts:#?}");
     for conflict in &conflicts {
-        assert_eq!(conflict.required, TypespaceTrait::JsonSchema);
+        assert_eq!(conflict.required, TypespaceTrait::JsonSchema08);
     }
 
     for offender in ["Behind", "Constant"] {
@@ -8614,7 +8614,7 @@ fn test_tuple_struct_schema_description() {
     let builder = typespace_builder!(
         Settings::minimal()
             .with_std(Std::Unqualified)
-            .with_required_trait(TypespaceTrait::JsonSchema),
+            .with_required_trait(TypespaceTrait::JsonSchema08),
         {
             /// a widget
             struct Widget(String, u32);
@@ -8713,8 +8713,8 @@ fn test_crate_path_overrides() {
 #[test]
 fn json_schema_impls_follow_the_configured_schemars_path() {
     let settings = Settings::minimal()
-        .with_required_trait(TypespaceTrait::JsonSchema)
-        .with_crate_path(GeneratedCrate::Schemars, "super::my_schemars");
+        .with_required_trait(TypespaceTrait::JsonSchema08)
+        .with_crate_path(GeneratedCrate::Schemars08, "super::my_schemars");
     let builder = typespace_builder!(settings, {
         #[min_items = 1, max_items = 3]
         struct Tags(Vec<String>);
@@ -8748,7 +8748,7 @@ fn json_schema_impls_follow_the_configured_schemars_path() {
 fn json_schema_impls_follow_the_std_setting() {
     let settings = Settings::minimal()
         .with_std(Std::Unqualified)
-        .with_required_trait(TypespaceTrait::JsonSchema);
+        .with_required_trait(TypespaceTrait::JsonSchema08);
     let builder = typespace_builder!(settings, {
         #[min_length = 1, max_length = 8]
         struct Short(String);
@@ -8777,7 +8777,7 @@ fn json_schema_impls_follow_the_std_setting() {
 #[test]
 fn test_render_constrained_newtype_deny_list() {
     let settings = Settings::minimal()
-        .with_required_trait(TypespaceTrait::JsonSchema)
+        .with_required_trait(TypespaceTrait::JsonSchema08)
         .with_crate_path(GeneratedCrate::SerdeJson, "super::json_values");
     let value = serde_json::json!({
         "a": [-7, u64::MAX, 1.5, "quote\"\n", true, false, null, {}, []]

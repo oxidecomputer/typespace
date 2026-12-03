@@ -15,6 +15,7 @@
 use proc_macro2::{Ident, TokenStream};
 use quote::quote;
 
+use crate::TypespaceTrait;
 use crate::build::FloatConstraint;
 use crate::output::Outputspace;
 use crate::settings::{GeneratedCrate, Std};
@@ -137,15 +138,23 @@ impl StdPaths {
 }
 
 impl JsonSchemaImpl<'_> {
+    /// The impl for one `JsonSchema` trait.
+    pub(crate) fn render(self, trait_: TypespaceTrait, out: &mut Outputspace) -> TokenStream {
+        match trait_ {
+            TypespaceTrait::JsonSchema08 => self.render_08(out),
+            _ => unreachable!("{trait_} is not a JsonSchema trait; step 2 adds JsonSchema"),
+        }
+    }
+
     /// The impl, for schemars 0.8.
-    pub(crate) fn render(self, out: &mut Outputspace) -> TokenStream {
+    fn render_08(self, out: &mut Outputspace) -> TokenStream {
         let Self {
             type_ident,
             name,
             base,
             attributes,
         } = self;
-        let schemars = out.crate_path(GeneratedCrate::Schemars);
+        let schemars = out.crate_path(GeneratedCrate::Schemars08);
         let std_paths = StdPaths::new(&out.settings().std);
         let rendered = attributes
             .iter()

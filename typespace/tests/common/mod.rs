@@ -120,6 +120,16 @@ pub fn has_impl(file: &syn::File, trait_name: &str, type_name: &str) -> bool {
     })
 }
 
+/// The name rendered code uses for a trait: the last segment of its
+/// canonical path, which is `JsonSchema` for `JsonSchema08`.
+pub fn rust_name(trait_: &typespace::TypespaceTrait) -> &'static str {
+    trait_
+        .canonical_path()
+        .rsplit("::")
+        .next()
+        .expect("a path has a last segment")
+}
+
 /// Whether the rendered `type_name` carries `trait_name`, either as a
 /// derive or as a generated impl.
 pub fn implements(file: &syn::File, type_name: &str, trait_name: &str) -> bool {
@@ -194,7 +204,7 @@ macro_rules! implemented_traits {
             (T::Debug, <debug::Probe<$ty>>::IMPLS),
             (T::Serialize, <serialize::Probe<$ty>>::IMPLS),
             (T::Deserialize, <deserialize::Probe<$ty>>::IMPLS),
-            (T::JsonSchema, <json_schema::Probe<$ty>>::IMPLS),
+            (T::JsonSchema08, <json_schema::Probe<$ty>>::IMPLS),
             (T::Display, <display::Probe<$ty>>::IMPLS),
             (T::FromStr, <from_str::Probe<$ty>>::IMPLS),
             (T::Eq, <eq::Probe<$ty>>::IMPLS),

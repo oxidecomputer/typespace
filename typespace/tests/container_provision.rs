@@ -108,12 +108,12 @@ fn btree_map_matches_std() {
         crate::implemented_traits!(::std::collections::BTreeMap<String, Nothing>),
         without_parameters
     );
-    // A map key is treated as bound by JsonSchema, which schemars 1.x
+    // A map key is treated as bound by JsonSchema08, which schemars 1.x
     // requires and the 0.8 these tests build against does not: 0.8
     // bounds only the value, so a key with nothing keeps the impl. The
-    // stronger claim is deliberate; see TypespaceTrait::JsonSchema.
+    // stronger claim is deliberate; see TypespaceTrait::JsonSchema08.
     let mut key_unbounded = without_parameters.clone();
-    key_unbounded.add(TypespaceTrait::JsonSchema);
+    key_unbounded.add(TypespaceTrait::JsonSchema08);
     assert_eq!(
         crate::implemented_traits!(::std::collections::BTreeMap<Nothing, String>),
         key_unbounded
@@ -133,7 +133,7 @@ fn hash_map_matches_std() {
     );
     // As for BTreeMap: schemars 0.8 leaves the key unbounded.
     let mut key_unbounded = without_parameters.clone();
-    key_unbounded.add(TypespaceTrait::JsonSchema);
+    key_unbounded.add(TypespaceTrait::JsonSchema08);
     assert_eq!(
         crate::implemented_traits!(::std::collections::HashMap<Nothing, String>),
         key_unbounded
@@ -615,7 +615,8 @@ fn desired_mismatches(position: Position, name: &str, declaration: &ContainerTyp
                                 common::codespace(&typespace).into_stream(),
                             )
                             .unwrap();
-                            let actual = common::implements(&file, WRAPPER, &trait_.to_string());
+                            let actual =
+                                common::implements(&file, WRAPPER, common::rust_name(&trait_));
                             (actual != expected).then(|| {
                                 format!(
                                     "{name} {position:?} {trait_} with parameter \
@@ -969,7 +970,7 @@ fn a_json_value_map_grants_only_what_serde_json_map_has() {
     let file = syn::parse2::<syn::File>(common::codespace(&typespace).into_stream()).unwrap();
     let granted = all_traits()
         .into_iter()
-        .filter(|trait_| common::implements(&file, WRAPPER, &trait_.to_string()))
+        .filter(|trait_| common::implements(&file, WRAPPER, common::rust_name(trait_)))
         .collect::<TypespaceTraitSet>();
 
     let rendered = crate::implemented_traits!(::serde_json::Map<String, ::serde_json::Value>);

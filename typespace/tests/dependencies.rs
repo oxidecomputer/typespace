@@ -14,7 +14,7 @@ fn settings() -> Settings {
         .with_required_trait(TypespaceTrait::Debug)
         .with_required_trait(TypespaceTrait::Serialize)
         .with_required_trait(TypespaceTrait::Deserialize)
-        .with_required_trait(TypespaceTrait::JsonSchema)
+        .with_required_trait(TypespaceTrait::JsonSchema08)
 }
 
 /// A pattern-constrained newtype, inserted raw because the macro has no
@@ -52,7 +52,7 @@ fn names(ts: &typespace::Typespace<String>) -> Vec<String> {
 #[test]
 fn rendered_code_reports_typespace_crates() {
     let mut builder = typespace_builder!(settings(), {
-        native ::std::path::PathBuf: Clone + Debug + Serialize + Deserialize + JsonSchema;
+        native ::std::path::PathBuf: Clone + Debug + Serialize + Deserialize + JsonSchema08;
 
         struct Thing {
             at: ::std::path::PathBuf,
