@@ -4,9 +4,6 @@
 
 * `Default` is no longer claimed for `::std::num::NonZero*` integers (because
   they don't implement it)
-* The `JsonSchema` impl for a raw JSON Schema constraint constructs the
-  constraint as a `serde_json::Value` in code rather than parsing JSON text at
-  runtime
 * A string length or item count bound past `u32::MAX`, which schemars 0.8
   cannot represent, is omitted from the `JsonSchema` impl rather than
   truncated

@@ -18,7 +18,6 @@ use quote::quote;
 use crate::build::FloatConstraint;
 use crate::output::Outputspace;
 use crate::settings::{GeneratedCrate, Std};
-use crate::value_tokens::value_tokens;
 
 /// A hand-written `JsonSchema` impl.
 pub(crate) struct JsonSchemaImpl<'a> {
@@ -494,11 +493,13 @@ impl Attribute<'_> {
                 };
                 // TODO 12/2/2026
                 // This seems lousy--why not turn it into structures?
-                // `from_value` still reads the constructed `Value` at runtime.
+                let reported_string = serde_json::to_string(&reported).unwrap();
                 let serde_json = out.crate_path(GeneratedCrate::SerdeJson);
-                let value = value_tokens(&reported, &serde_json);
                 Rendered::Schema(quote! {
-                    #serde_json::from_value::<#schemars::schema::Schema>(#value).unwrap()
+                    #serde_json::from_str::<
+                        #schemars::schema::Schema>(
+                            #reported_string
+                        ).unwrap()
                 })
             }
         }
