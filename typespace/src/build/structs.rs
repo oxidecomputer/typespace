@@ -9,7 +9,7 @@ use quote::{format_ident, quote};
 
 use crate::build::{JsonValue, Type, TypeCommon, TypeCommonBuilt, integer_width, validate_ident};
 use crate::error::{Error, NameAxis};
-use crate::json_schema::{Base, Fact, JsonSchemaImpl, RestElements};
+use crate::json_schema::{Attribute, Base, JsonSchemaImpl, RestElements};
 use crate::output::Outputspace;
 use crate::serde_attrs::SerdeDerives;
 use crate::settings::{GeneratedCrate, Settings};
@@ -1301,13 +1301,13 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
                 type_ident: &name_ident,
                 name,
                 base: Base::Fresh,
-                facts: vec![
-                    Fact::Metadata {
+                attributes: vec![
+                    Attribute::Metadata {
                         title: Some(name),
                         description: description.as_deref(),
                         default,
                     },
-                    Fact::Tuple {
+                    Attribute::Tuple {
                         fields: &field_ident,
                         rest: rest_elements,
                         min,
@@ -1839,32 +1839,30 @@ impl<Id> NewtypeStruct<Id> {
     }
 }
 
-/// The first keyword of a JSON schema constraint that schemars 0.8 has no
-/// typed field for, or `None` when the whole schema can be reported
-/// through typed fields.
+/// Given a JSON schema (that's used as an applied constraint), we need to
+/// validate whether it can be faithfully represented by schemars 0.8's
+/// structures. Otherwise, an implementation of `JsonSchema` for the generated
+/// type wouldn't be possible (and we should only be here if `JsonSchema` is
+/// among the desired or required traits).
 ///
-/// A `JsonSchema` impl reports the constraint as part of the type's
-/// schema, so the constraint has to be one schemars can hold: draft-07
-/// keywords, no `$ref` (the target would be in another document), and a
-/// `$schema` only if it names draft-07, which the reported document
-/// already declares at its root. A keyword schemars does not model lands
-/// in `extensions` when parsed, which is how one is found.
-pub(crate) fn schemars_unrepresentable(schema: &serde_json::Value) -> Option<String> {
+/// Return () on success and the first keyword of the schema that schemars 0.8
+/// cannot represent on failure.
+pub(crate) fn schemars_unrepresentable(schema: &serde_json::Value) -> Result<(), String> {
     use schemars::schema::{Schema, SchemaObject, SingleOrVec};
 
-    fn in_schema(schema: &Schema) -> Option<String> {
+    fn in_schema(schema: &Schema) -> Result<(), String> {
         match schema {
-            Schema::Bool(_) => None,
+            Schema::Bool(_) => Ok(()),
             Schema::Object(object) => in_object(object),
         }
     }
 
-    fn in_object(object: &SchemaObject) -> Option<String> {
+    fn in_object(object: &SchemaObject) -> Result<(), String> {
         if let Some(keyword) = object.extensions.keys().next() {
-            return Some(keyword.clone());
+            return Err(keyword.clone());
         }
         if object.reference.is_some() {
-            return Some("$ref".to_string());
+            return Err("$ref".to_string());
         }
         let mut children: Vec<&Schema> = Vec::new();
         if let Some(subschemas) = &object.subschemas {
@@ -1895,15 +1893,15 @@ pub(crate) fn schemars_unrepresentable(schema: &serde_json::Value) -> Option<Str
             children.extend(obj.additional_properties.as_deref());
             children.extend(obj.property_names.as_deref());
         }
-        children.into_iter().find_map(in_schema)
+        children.into_iter().map(in_schema).collect()
     }
 
     let serde_json::Value::Object(_) = schema else {
-        return None;
+        return Ok(());
     };
     let mut root = match serde_json::from_value::<SchemaObject>(schema.clone()) {
         Ok(root) => root,
-        Err(err) => return Some(err.to_string()),
+        Err(err) => return Err(err.to_string()),
     };
     if let Some(draft) = root.extensions.remove("$schema") {
         let draft_07 = matches!(
@@ -1914,7 +1912,7 @@ pub(crate) fn schemars_unrepresentable(schema: &serde_json::Value) -> Option<Str
             )
         );
         if !draft_07 {
-            return Some("$schema".to_string());
+            return Err("$schema".to_string());
         }
     }
     in_object(&root)
@@ -2659,16 +2657,16 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                         .map(|value| crate::value_tokens::value_tokens(&value.0, &serde_json))
                         .collect::<Vec<_>>();
 
-                    let fact = match constraints {
-                        NewtypeConstraints::AllowList(_) => Fact::Allow(value_tokens),
-                        NewtypeConstraints::DenyList(_) => Fact::Deny(value_tokens),
+                    let constraint = match constraints {
+                        NewtypeConstraints::AllowList(_) => Attribute::Allow(value_tokens),
+                        NewtypeConstraints::DenyList(_) => Attribute::Deny(value_tokens),
                         _ => unreachable!(),
                     };
                     JsonSchemaImpl {
                         type_ident: &name_ident,
                         name,
                         base: Base::Inner(&inner_ident),
-                        facts: vec![fact],
+                        attributes: vec![constraint],
                     }
                     .render(out)
                 });
@@ -2775,12 +2773,12 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                         type_ident: &name_ident,
                         name,
                         base: Base::Inner(&inner_ident),
-                        facts: vec![
-                            Fact::StringLength {
+                        attributes: vec![
+                            Attribute::StringLength {
                                 min: *min,
                                 max: *max,
                             },
-                            Fact::Patterns(patterns),
+                            Attribute::Patterns(patterns),
                         ],
                     }
                     .render(out)
@@ -3001,7 +2999,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                         type_ident: &name_ident,
                         name,
                         base: Base::Inner(&inner_ident),
-                        facts: vec![Fact::ArrayLength {
+                        attributes: vec![Attribute::ArrayLength {
                             min: *min,
                             max: *max,
                         }],
@@ -3097,7 +3095,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                             min,
                             max,
                             multiple_of,
-                        } => Fact::Integer {
+                        } => Attribute::Integer {
                             min: *min,
                             max: *max,
                             multiple_of: *multiple_of,
@@ -3106,7 +3104,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                             min,
                             max,
                             multiple_of,
-                        } => Fact::Float {
+                        } => Attribute::Float {
                             min: *min,
                             max: *max,
                             multiple_of: *multiple_of,
@@ -3117,7 +3115,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                         type_ident: &name_ident,
                         name,
                         base: Base::Inner(&inner_ident),
-                        facts: vec![fact],
+                        attributes: vec![fact],
                     }
                     .render(out)
                 });
@@ -3231,7 +3229,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                         type_ident: &name_ident,
                         name,
                         base: Base::InnerAnd(&inner_ident),
-                        facts: vec![Fact::Fragment(schema)],
+                        attributes: vec![Attribute::Fragment(schema)],
                     }
                     .render(out)
                 });

@@ -3,15 +3,13 @@
 //! Hand-written `JsonSchema` impls.
 //!
 //! A constrained newtype or a tuple struct reports a schema that no derive
-//! produces, so typespace writes the impl itself. These impls are the part
-//! of the output that depends on the schemars version: the trait's
-//! signatures, the schema types, and the draft the schema is written in.
-//! [`JsonSchemaImpl`] describes an impl in version-neutral terms, and
-//! [`JsonSchemaImpl::render`] is the one place that writes it in schemars's.
+//! produces, so typespace writes the impl itself. The details of the impl
+//! depend on the specific version of schemars being used. 0.8 returns a
+//! structured form while 1.0 returns more raw JSON.
 //!
-//! A [`Fact`] is something typespace knows about the type's values: a
+//! A [`Attribute`] is something typespace knows about the type's values: a
 //! length, a bound, the values allowed or excluded, the elements of a tuple.
-//! A fact names no JSON Schema keyword. The renderer picks the keyword and
+//! It's not JSON Schema keyword per se. The renderer picks the keyword and
 //! the schemars type it is set through.
 
 use proc_macro2::{Ident, TokenStream};
@@ -24,13 +22,13 @@ use crate::settings::GeneratedCrate;
 /// A hand-written `JsonSchema` impl.
 pub(crate) struct JsonSchemaImpl<'a> {
     /// The type the impl is for.
-    pub(crate) type_ident: &'a Ident,
+    pub type_ident: &'a Ident,
     /// The name `schema_name` reports.
-    pub(crate) name: &'a str,
+    pub name: &'a str,
     /// The schema the facts apply to.
-    pub(crate) base: Base<'a>,
+    pub base: Base<'a>,
     /// What the impl says about the type's values, in the order it says it.
-    pub(crate) facts: Vec<Fact<'a>>,
+    pub attributes: Vec<Attribute<'a>>,
 }
 
 /// How the reported schema relates to the inner type's.
@@ -40,12 +38,12 @@ pub(crate) enum Base<'a> {
     /// The inner type's schema and a schema of the facts; a value satisfies
     /// both.
     InnerAnd(&'a TokenStream),
-    /// A schema of the facts alone.
+    /// A schema of the attributes alone.
     Fresh,
 }
 
 /// What an impl says about the type's values.
-pub(crate) enum Fact<'a> {
+pub(crate) enum Attribute<'a> {
     /// The type's title, description, and default value, the last as the
     /// tokens that construct it.
     Metadata {
@@ -101,7 +99,7 @@ pub(crate) enum RestElements {
     Unconstrained,
 }
 
-/// A fact written for schemars 0.8.
+/// A attribute written for schemars 0.8.
 enum Rendered {
     /// Statements that edit `schema`, the inner type's `SchemaObject`.
     Edits(TokenStream),
@@ -122,19 +120,19 @@ impl JsonSchemaImpl<'_> {
             type_ident,
             name,
             base,
-            facts,
+            attributes,
         } = self;
         let schemars = out.crate_path(GeneratedCrate::Schemars);
-        let rendered = facts
+        let rendered = attributes
             .iter()
-            .map(|fact| fact.render_08(&schemars, out))
+            .map(|attribute| attribute.render_08(&schemars, out))
             .collect::<Vec<_>>();
 
         let body = match base {
             Base::Inner(inner_ident) => {
                 let edits = rendered.iter().map(|rendered| match rendered {
                     Rendered::Edits(edits) => edits,
-                    _ => unreachable!("a fact applied to the inner type's schema edits it"),
+                    _ => unreachable!("a attribute applied to the inner type's schema edits it"),
                 });
                 quote! {
                     let mut schema =
@@ -148,7 +146,9 @@ impl JsonSchemaImpl<'_> {
 
             Base::InnerAnd(inner_ident) => {
                 let [Rendered::Schema(constraint)] = rendered.as_slice() else {
-                    unreachable!("a fact beside the inner type's schema is one schema of its own")
+                    unreachable!(
+                        "a attribute beside the inner type's schema is one schema of its own"
+                    )
                 };
                 quote! {
                     let inner = g.subschema_for::<#inner_ident>();
@@ -179,7 +179,7 @@ impl JsonSchemaImpl<'_> {
                     .iter()
                     .map(|rendered| match rendered {
                         Rendered::Fields { prelude, fields } => (prelude, fields),
-                        _ => unreachable!("a fact in a schema of its own is a field of it"),
+                        _ => unreachable!("a attribute in a schema of its own is a field of it"),
                     })
                     .unzip::<_, _, Vec<_>, Vec<_>>();
                 quote! {
@@ -209,11 +209,11 @@ impl JsonSchemaImpl<'_> {
     }
 }
 
-impl Fact<'_> {
-    /// The fact as schemars 0.8 states it.
+impl Attribute<'_> {
+    /// The attribute as schemars 0.8 states it.
     fn render_08(&self, schemars: &TokenStream, out: &mut Outputspace) -> Rendered {
         match self {
-            Fact::Metadata {
+            Attribute::Metadata {
                 title,
                 description,
                 default,
@@ -229,7 +229,9 @@ impl Fact<'_> {
                     }
                 });
                 let default = default.as_ref().map(|value| {
-                    quote! { default: Some(#value), }
+                    quote! {
+                        default: Some(#value),
+                    }
                 });
                 Rendered::Fields {
                     prelude: TokenStream::new(),
@@ -246,7 +248,7 @@ impl Fact<'_> {
                 }
             }
 
-            Fact::Tuple {
+            Attribute::Tuple {
                 fields,
                 rest,
                 min,
@@ -279,9 +281,7 @@ impl Fact<'_> {
                             #(
                                 g.subschema_for::<#fields>(),
                             )*
-                        ]
-                            .into_iter()
-                            .collect();
+                        ].into_iter().collect();
                     },
                     fields: quote! {
                         instance_type: Some(
@@ -306,7 +306,7 @@ impl Fact<'_> {
                 }
             }
 
-            Fact::StringLength { min, max } => {
+            Attribute::StringLength { min, max } => {
                 let min_length = min.map(|v| {
                     let v = v as u32;
                     quote! {
@@ -325,7 +325,7 @@ impl Fact<'_> {
                 })
             }
 
-            Fact::Patterns(patterns) => Rendered::Edits(match patterns {
+            Attribute::Patterns(patterns) => Rendered::Edits(match patterns {
                 [] => TokenStream::new(),
 
                 [solo] => {
@@ -367,9 +367,9 @@ impl Fact<'_> {
                 }
             }),
 
-            // schemars 0.8 holds an item count as a `u32`, so a bound past
-            // that has no reported form.
-            Fact::ArrayLength { min, max } => Rendered::Edits(
+            // schemars 0.8 represents an item count as a `u32`, so a bound
+            // past that has no reported form.
+            Attribute::ArrayLength { min, max } => Rendered::Edits(
                 [(min, quote! { min_items }), (max, quote! { max_items })]
                     .into_iter()
                     .filter_map(|(bound, keyword)| {
@@ -382,11 +382,11 @@ impl Fact<'_> {
                     .collect(),
             ),
 
-            // schemars 0.8 holds every numeric keyword as an `f64`, so an
+            // schemars 0.8 represents every numeric keyword as an `f64`, so an
             // integer bound past its 53 bit mantissa reports as the nearest
             // `f64`. Note that this can be a real problem for schemas that
             // want to save u64::MAX!
-            Fact::Integer {
+            Attribute::Integer {
                 min,
                 max,
                 multiple_of,
@@ -396,7 +396,7 @@ impl Fact<'_> {
                 multiple_of.map(|value| (value as f64, quote! { multiple_of })),
             ]),
 
-            Fact::Float {
+            Attribute::Float {
                 min,
                 max,
                 multiple_of,
@@ -412,14 +412,14 @@ impl Fact<'_> {
                 multiple_of.map(|value| (value, quote! { multiple_of })),
             ]),
 
-            Fact::Allow(value_tokens) => {
+            Attribute::Allow(value_tokens) => {
                 let enum_values = enum_values(value_tokens);
                 Rendered::Edits(quote! {
                     schema.enum_values = #enum_values;
                 })
             }
 
-            Fact::Deny(value_tokens) => {
+            Attribute::Deny(value_tokens) => {
                 let enum_values = enum_values(value_tokens);
                 Rendered::Edits(quote! {
                     let not = #schemars::schema::SchemaObject {
@@ -432,12 +432,11 @@ impl Fact<'_> {
                 })
             }
 
-            // The stored schema is read into schemars's typed fields, which
-            // trait resolution has already established can hold every
-            // keyword (see `schemars_unrepresentable`); a `$schema` naming
-            // draft-07 is dropped, since the reported document declares its
-            // draft at the root.
-            Fact::Fragment(schema) => {
+            // The stored schema is read into schemars's typed fields.
+            // Note that we've already validated compatibility with it's
+            // structures during trait resolution (see
+            // `schemars_unrepresentable`).
+            Attribute::Fragment(schema) => {
                 let reported = match schema {
                     serde_json::Value::Object(map) => {
                         let mut map = map.clone();
@@ -446,6 +445,8 @@ impl Fact<'_> {
                     }
                     other => serde_json::Value::clone(other),
                 };
+                // TODO 12/2/2026
+                // This seems lousy--why not turn it into structures?
                 let reported_string = serde_json::to_string(&reported).unwrap();
                 let serde_json = out.crate_path(GeneratedCrate::SerdeJson);
                 Rendered::Schema(quote! {
@@ -476,6 +477,8 @@ fn numeric_edits(bounds: Vec<Option<(f64, TokenStream)>>) -> Rendered {
     )
 }
 
+// TODO 12/2/2026
+// Isn't this a more generic concept? Maybe just the allOf for InnerAnd
 /// The `enum_values` field of a `SchemaObject`, set to the listed values.
 fn enum_values(value_tokens: &[TokenStream]) -> TokenStream {
     quote! {
