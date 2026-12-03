@@ -189,6 +189,7 @@ impl JsonSchemaImpl<'_> {
                         "an attribute beside the inner type's schema is one schema of its own"
                     )
                 };
+                let all_of = some_vec(&std_paths, &[quote! { inner }, quote! { constraint }]);
                 quote! {
                     let inner = g.subschema_for::<#inner_ident>();
                     let constraint = #constraint;
@@ -197,9 +198,7 @@ impl JsonSchemaImpl<'_> {
                             subschemas: #some(
                                 #box_new(
                                     #schemars::schema::SubschemaValidation {
-                                        all_of: #some(
-                                            [inner, constraint].into_iter().collect()
-                                        ),
+                                        all_of: #all_of,
                                         ..#default_call
                                     },
                                 ),
@@ -465,15 +464,15 @@ impl Attribute<'_> {
                 ],
             ),
 
-            Attribute::Allow(value_tokens) => {
-                let enum_values = enum_values(std_paths, value_tokens);
+            Attribute::Allow(values) => {
+                let enum_values = some_vec(std_paths, values);
                 Rendered::Edits(quote! {
                     schema.enum_values = #enum_values;
                 })
             }
 
-            Attribute::Deny(value_tokens) => {
-                let enum_values = enum_values(std_paths, value_tokens);
+            Attribute::Deny(values) => {
+                let enum_values = some_vec(std_paths, values);
                 Rendered::Edits(quote! {
                     let not = #schemars::schema::SchemaObject {
                         enum_values: #enum_values,
@@ -533,12 +532,14 @@ fn numeric_edits(std_paths: &StdPaths, bounds: Vec<Option<(f64, TokenStream)>>) 
 
 // TODO 12/2/2026
 // Isn't this a more generic concept? Maybe just the allOf for InnerAnd
-/// The `enum_values` field of a `SchemaObject`, set to the listed values.
-fn enum_values(std_paths: &StdPaths, value_tokens: &[TokenStream]) -> TokenStream {
+// `some_vec` is that concept; the Allow, Deny, and InnerAnd arms call it.
+/// `Some` of a `Vec` of the listed items, as the `enum_values` of a
+/// `SchemaObject` and the `all_of` of a `SubschemaValidation` take it.
+fn some_vec(std_paths: &StdPaths, items: &[TokenStream]) -> TokenStream {
     let some = &std_paths.some;
     quote! {
         #some([
-            #( #value_tokens, )*
+            #( #items, )*
         ].into_iter().collect())
     }
 }
