@@ -1244,6 +1244,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "typespace-test-schemars1"
+version = "0.0.0"
+dependencies = [
+ "expectorate",
+ "json-serde",
+ "jsonschema",
+ "newline-converter",
+ "prettyplease",
+ "regress",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "syn 3.0.10",
+ "typespace",
+ "typespace-test-macro",
+]
+
+[[package]]
 name = "unicode-general-category"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
