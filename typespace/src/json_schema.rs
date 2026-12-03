@@ -530,11 +530,7 @@ fn numeric_edits(std_paths: &StdPaths, bounds: Vec<Option<(f64, TokenStream)>>) 
     )
 }
 
-// TODO 12/2/2026
-// Isn't this a more generic concept? Maybe just the allOf for InnerAnd
-// `some_vec` is that concept; the Allow, Deny, and InnerAnd arms call it.
-/// `Some` of a `Vec` of the listed items, as the `enum_values` of a
-/// `SchemaObject` and the `all_of` of a `SubschemaValidation` take it.
+/// `Some` of a `Vec` of the listed items.
 fn some_vec(std_paths: &StdPaths, items: &[TokenStream]) -> TokenStream {
     let some = &std_paths.some;
     quote! {
