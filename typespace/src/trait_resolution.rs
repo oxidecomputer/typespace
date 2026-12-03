@@ -209,7 +209,7 @@ use crate::JsonValue;
 use crate::build::{
     ContainedChild, Enum, NewtypeConstraints, NewtypeStruct, STD_NUM_NONZERO_PREFIX,
     StructProperty, StructPropertyState, TupleStruct, Type, TypeAlias, VariantDetails,
-    all_named_types,
+    all_named_types, schemars_unrepresentable,
 };
 use crate::error::{Error, OffenderReason, PathStep, Relation, RequirementOrigin, TraitConflict};
 use crate::repr::PropertyRepr;
@@ -702,11 +702,11 @@ where
             // constraint; see `schemars_unrepresentable`.
             TypespaceTrait::JsonSchema => match constraints {
                 NewtypeConstraints::JsonSchema(JsonValue(schema)) => {
-                    match crate::build::schemars_unrepresentable(schema) {
-                        Some(keyword) => {
+                    match schemars_unrepresentable(schema) {
+                        Err(keyword) => {
                             Feasibility::Impossible(OffenderReason::SchemaKeyword { keyword })
                         }
-                        None => Feasibility::IfAllChildren,
+                        Ok(()) => Feasibility::IfAllChildren,
                     }
                 }
                 _ => Feasibility::IfAllChildren,

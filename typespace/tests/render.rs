@@ -19,6 +19,8 @@ use typespace_test_macro::{check_and_include, typespace_builder};
 
 mod common;
 
+/// Alias for tests to validate changing the crate path.
+use schemars as my_schemars;
 use serde_json as json_values;
 
 // Stub for the user-provided type referenced by OptionalNullable::CustomType.
@@ -8685,6 +8687,40 @@ fn test_crate_path_overrides() {
         // Pattern validation runs through the facade regress path.
         let _ = Code::try_from("xyz").unwrap();
         let _ = Code::try_from("yz").unwrap_err();
+    }
+}
+
+// Every hand-written JsonSchema impl names schemars by the configured
+// path. The array and numeric constraints are the two whose impls name
+// it; both compile against the aliased crate and report their bounds
+// through it.
+#[test]
+fn json_schema_impls_follow_the_configured_schemars_path() {
+    let settings = Settings::minimal()
+        .with_required_trait(TypespaceTrait::JsonSchema)
+        .with_crate_path(GeneratedCrate::Schemars, "super::my_schemars");
+    let builder = typespace_builder!(settings, {
+        #[min_items = 1, max_items = 3]
+        struct Tags(Vec<String>);
+
+        #[minimum = 5, maximum = 100]
+        struct Count(u32);
+    });
+    let ts = builder.finalize(no_cycles).unwrap();
+    let out = common::codespace(&ts).into_stream();
+
+    #[check_and_include(
+        "tests/output/json_schema_impls_follow_the_configured_schemars_path.rs",
+        out
+    )]
+    fn inner() {
+        let tags = my_schemars::schema_for!(import::Tags).schema;
+        let array = tags.array.unwrap();
+        assert_eq!((array.min_items, array.max_items), (Some(1), Some(3)));
+
+        let count = my_schemars::schema_for!(import::Count).schema;
+        let number = count.number.unwrap();
+        assert_eq!((number.minimum, number.maximum), (Some(5.0), Some(100.0)));
     }
 }
 
