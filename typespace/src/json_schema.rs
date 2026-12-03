@@ -17,7 +17,7 @@ use quote::quote;
 
 use crate::build::FloatConstraint;
 use crate::output::Outputspace;
-use crate::settings::GeneratedCrate;
+use crate::settings::{GeneratedCrate, Std};
 
 /// A hand-written `JsonSchema` impl.
 pub(crate) struct JsonSchemaImpl<'a> {
@@ -113,6 +113,41 @@ enum Rendered {
     Schema(TokenStream),
 }
 
+/// The paths an impl writes for prelude items, per the [`Std`] setting.
+struct StdPaths {
+    /// `Option::Some`.
+    some: TokenStream,
+    /// `Box::new`.
+    box_new: TokenStream,
+    /// The call `Default::default()`.
+    default_call: TokenStream,
+    /// `String`.
+    string: TokenStream,
+    /// The `vec!` macro.
+    vec: TokenStream,
+}
+
+impl StdPaths {
+    fn new(std: &Std) -> Self {
+        match std {
+            Std::FullyQualified => Self {
+                some: quote! { ::std::option::Option::Some },
+                box_new: quote! { ::std::boxed::Box::new },
+                default_call: quote! { ::std::default::Default::default() },
+                string: quote! { ::std::string::String },
+                vec: quote! { ::std::vec! },
+            },
+            Std::Unqualified => Self {
+                some: quote! { Some },
+                box_new: quote! { Box::new },
+                default_call: quote! { Default::default() },
+                string: quote! { String },
+                vec: quote! { vec! },
+            },
+        }
+    }
+}
+
 impl JsonSchemaImpl<'_> {
     /// The impl, for schemars 0.8.
     pub(crate) fn render(self, out: &mut Outputspace) -> TokenStream {
@@ -123,10 +158,18 @@ impl JsonSchemaImpl<'_> {
             attributes,
         } = self;
         let schemars = out.crate_path(GeneratedCrate::Schemars);
+        let std_paths = StdPaths::new(&out.settings().std);
         let rendered = attributes
             .iter()
-            .map(|attribute| attribute.render_08(&schemars, out))
+            .map(|attribute| attribute.render_08(&schemars, &std_paths, out))
             .collect::<Vec<_>>();
+        let StdPaths {
+            some,
+            box_new,
+            default_call,
+            string,
+            vec,
+        } = &std_paths;
 
         let body = match base {
             Base::Inner(inner_ident) => {
@@ -155,20 +198,20 @@ impl JsonSchemaImpl<'_> {
                     let constraint = #constraint;
                     #schemars::schema::Schema::Object(
                         #schemars::schema::SchemaObject {
-                            subschemas: ::std::option::Option::Some(
-                                ::std::boxed::Box::new(
+                            subschemas: #some(
+                                #box_new(
                                     #schemars::schema::SubschemaValidation {
-                                        all_of: ::std::option::Option::Some(
-                                            ::std::vec![
+                                        all_of: #some(
+                                            #vec[
                                                 inner,
                                                 constraint,
                                             ],
                                         ),
-                                        ..::std::default::Default::default()
+                                        ..#default_call
                                     },
                                 ),
                             ),
-                            ..::std::default::Default::default()
+                            ..#default_call
                         },
                     )
                 }
@@ -186,7 +229,7 @@ impl JsonSchemaImpl<'_> {
                     #( #preludes )*
                     #schemars::schema::SchemaObject {
                         #( #fields )*
-                        ..::std::default::Default::default()
+                        ..#default_call
                     }
                     .into()
                 }
@@ -195,7 +238,7 @@ impl JsonSchemaImpl<'_> {
 
         quote! {
             impl #schemars::JsonSchema for #type_ident {
-                fn schema_name() -> ::std::string::String {
+                fn schema_name() -> #string {
                     #name.to_string()
                 }
 
@@ -211,7 +254,18 @@ impl JsonSchemaImpl<'_> {
 
 impl Attribute<'_> {
     /// The attribute as schemars 0.8 states it.
-    fn render_08(&self, schemars: &TokenStream, out: &mut Outputspace) -> Rendered {
+    fn render_08(
+        &self,
+        schemars: &TokenStream,
+        std_paths: &StdPaths,
+        out: &mut Outputspace,
+    ) -> Rendered {
+        let StdPaths {
+            some,
+            box_new,
+            default_call,
+            ..
+        } = std_paths;
         match self {
             Attribute::Metadata {
                 title,
@@ -220,28 +274,28 @@ impl Attribute<'_> {
             } => {
                 let title = title.map(|title| {
                     quote! {
-                        title: Some(#title.to_string()),
+                        title: #some(#title.to_string()),
                     }
                 });
                 let description = description.map(|desc| {
                     quote! {
-                        description: Some(#desc.to_string()),
+                        description: #some(#desc.to_string()),
                     }
                 });
                 let default = default.as_ref().map(|value| {
                     quote! {
-                        default: Some(#value),
+                        default: #some(#value),
                     }
                 });
                 Rendered::Fields {
                     prelude: TokenStream::new(),
                     fields: quote! {
-                        metadata: Some(::std::boxed::Box::new(
+                        metadata: #some(#box_new(
                             #schemars::schema::Metadata {
                                 #title
                                 #description
                                 #default
-                                ..::std::default::Default::default()
+                                ..#default_call
                             }
                         )),
                     },
@@ -257,22 +311,22 @@ impl Attribute<'_> {
                 let additional_items = match rest {
                     None => TokenStream::new(),
                     Some(RestElements::Of(element_ident)) => quote! {
-                        additional_items: Some(::std::boxed::Box::new(
+                        additional_items: #some(#box_new(
                             g.subschema_for::<#element_ident>()
                         )),
                     },
                     Some(RestElements::Unconstrained) => quote! {
-                        additional_items: Some(::std::boxed::Box::new(
+                        additional_items: #some(#box_new(
                             #schemars::schema::Schema::Bool(true)
                         )),
                     },
                 };
                 let min = *min as u32;
-                let min_items = quote! { min_items: Some(#min), };
+                let min_items = quote! { min_items: #some(#min), };
                 let max_items = max
                     .map(|max| {
                         let max = max as u32;
-                        quote! { max_items: Some(#max), }
+                        quote! { max_items: #some(#max), }
                     })
                     .unwrap_or_default();
                 Rendered::Fields {
@@ -284,22 +338,22 @@ impl Attribute<'_> {
                         ].into_iter().collect();
                     },
                     fields: quote! {
-                        instance_type: Some(
+                        instance_type: #some(
                             #schemars::schema::SingleOrVec::Single(
-                                ::std::boxed::Box::new(
+                                #box_new(
                                     #schemars::schema::InstanceType::Array,
                                 )
                             )
                         ),
-                        array: Some(::std::boxed::Box::new(
+                        array: #some(#box_new(
                             #schemars::schema::ArrayValidation {
-                                items: Some(
+                                items: #some(
                                     #schemars::schema::SingleOrVec::Vec(fields)
                                 ),
                                 #additional_items
                                 #max_items
                                 #min_items
-                                ..::std::default::Default::default()
+                                ..#default_call
                             }
                         )),
                     },
@@ -310,13 +364,13 @@ impl Attribute<'_> {
                 let min_length = min.map(|v| {
                     let v = v as u32;
                     quote! {
-                        schema.string().min_length = ::std::option::Option::Some(#v);
+                        schema.string().min_length = #some(#v);
                     }
                 });
                 let max_length = max.map(|v| {
                     let v = v as u32;
                     quote! {
-                        schema.string().max_length = ::std::option::Option::Some(#v);
+                        schema.string().max_length = #some(#v);
                     }
                 });
                 Rendered::Edits(quote! {
@@ -333,7 +387,7 @@ impl Attribute<'_> {
                     // pattern field.
                     quote! {
                         schema.string().pattern =
-                            ::std::option::Option::Some(#solo.to_string());
+                            #some(#solo.to_string());
                     }
                 }
 
@@ -343,22 +397,22 @@ impl Attribute<'_> {
                     let pattern_subschema = many.iter().map(|p| {
                         quote! {
                             #schemars::schema::SchemaObject {
-                                string: ::std::option::Option::Some(
-                                    ::std::boxed::Box::new(
+                                string: #some(
+                                    #box_new(
                                         #schemars::schema::StringValidation {
-                                            pattern: ::std::option::Option::Some(
+                                            pattern: #some(
                                                 #p.to_string()
                                             ),
-                                            ..::std::default::Default::default()
+                                            ..#default_call
                                         }
                                     )
                                 ),
-                                ..::std::default::Default::default()
+                                ..#default_call
                             }.into()
                         }
                     });
                     quote! {
-                        schema.subschemas().all_of = ::std::option::Option::Some(
+                        schema.subschemas().all_of = #some(
                             [
                                 #( #pattern_subschema, )*
                             ].into_iter().collect()
@@ -376,7 +430,7 @@ impl Attribute<'_> {
                         let count = u32::try_from((*bound)?).ok()?;
                         Some(quote! {
                             schema.array().#keyword =
-                                ::std::option::Option::Some(#count);
+                                #some(#count);
                         })
                     })
                     .collect(),
@@ -390,44 +444,50 @@ impl Attribute<'_> {
                 min,
                 max,
                 multiple_of,
-            } => numeric_edits(vec![
-                min.map(|value| (value as f64, quote! { minimum })),
-                max.map(|value| (value as f64, quote! { maximum })),
-                multiple_of.map(|value| (value as f64, quote! { multiple_of })),
-            ]),
+            } => numeric_edits(
+                std_paths,
+                vec![
+                    min.map(|value| (value as f64, quote! { minimum })),
+                    max.map(|value| (value as f64, quote! { maximum })),
+                    multiple_of.map(|value| (value as f64, quote! { multiple_of })),
+                ],
+            ),
 
             Attribute::Float {
                 min,
                 max,
                 multiple_of,
-            } => numeric_edits(vec![
-                min.map(|bound| match bound {
-                    FloatConstraint::Inclusive(value) => (value, quote! { minimum }),
-                    FloatConstraint::Exclusive(value) => (value, quote! { exclusive_minimum }),
-                }),
-                max.map(|bound| match bound {
-                    FloatConstraint::Inclusive(value) => (value, quote! { maximum }),
-                    FloatConstraint::Exclusive(value) => (value, quote! { exclusive_maximum }),
-                }),
-                multiple_of.map(|value| (value, quote! { multiple_of })),
-            ]),
+            } => numeric_edits(
+                std_paths,
+                vec![
+                    min.map(|bound| match bound {
+                        FloatConstraint::Inclusive(value) => (value, quote! { minimum }),
+                        FloatConstraint::Exclusive(value) => (value, quote! { exclusive_minimum }),
+                    }),
+                    max.map(|bound| match bound {
+                        FloatConstraint::Inclusive(value) => (value, quote! { maximum }),
+                        FloatConstraint::Exclusive(value) => (value, quote! { exclusive_maximum }),
+                    }),
+                    multiple_of.map(|value| (value, quote! { multiple_of })),
+                ],
+            ),
 
             Attribute::Allow(value_tokens) => {
-                let enum_values = enum_values(value_tokens);
+                let enum_values = enum_values(std_paths, value_tokens);
                 Rendered::Edits(quote! {
                     schema.enum_values = #enum_values;
                 })
             }
 
             Attribute::Deny(value_tokens) => {
-                let enum_values = enum_values(value_tokens);
+                let enum_values = enum_values(std_paths, value_tokens);
                 Rendered::Edits(quote! {
                     let not = #schemars::schema::SchemaObject {
                         enum_values: #enum_values,
-                        ..::std::default::Default::default()
+                        ..#default_call
                     };
-                    schema.subschemas().not = Some(
-                        ::std::boxed::Box::new(not.into())
+                    schema.subschemas().not = #some(
+                        #box_new(not.into())
                     );
                 })
             }
@@ -462,7 +522,8 @@ impl Attribute<'_> {
 
 /// The keyword assignments an integer or float constraint reports in its
 /// `JsonSchema` impl, one per bound it states.
-fn numeric_edits(bounds: Vec<Option<(f64, TokenStream)>>) -> Rendered {
+fn numeric_edits(std_paths: &StdPaths, bounds: Vec<Option<(f64, TokenStream)>>) -> Rendered {
+    let some = &std_paths.some;
     Rendered::Edits(
         bounds
             .into_iter()
@@ -470,7 +531,7 @@ fn numeric_edits(bounds: Vec<Option<(f64, TokenStream)>>) -> Rendered {
             .map(|(value, keyword)| {
                 quote! {
                     schema.number().#keyword =
-                        ::std::option::Option::Some(#value);
+                        #some(#value);
                 }
             })
             .collect(),
@@ -480,9 +541,10 @@ fn numeric_edits(bounds: Vec<Option<(f64, TokenStream)>>) -> Rendered {
 // TODO 12/2/2026
 // Isn't this a more generic concept? Maybe just the allOf for InnerAnd
 /// The `enum_values` field of a `SchemaObject`, set to the listed values.
-fn enum_values(value_tokens: &[TokenStream]) -> TokenStream {
+fn enum_values(std_paths: &StdPaths, value_tokens: &[TokenStream]) -> TokenStream {
+    let some = &std_paths.some;
     quote! {
-        ::std::option::Option::Some([
+        #some([
             #( #value_tokens, )*
         ].into_iter().collect())
     }

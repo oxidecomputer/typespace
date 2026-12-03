@@ -61,7 +61,7 @@ impl<'de> ::serde::Deserialize<'de> for MyTupleStruct {
     }
 }
 impl ::schemars::JsonSchema for MyTupleStruct {
-    fn schema_name() -> ::std::string::String {
+    fn schema_name() -> String {
         "MyTupleStruct".to_string()
     }
     fn json_schema(
@@ -72,7 +72,7 @@ impl ::schemars::JsonSchema for MyTupleStruct {
             .collect();
         ::schemars::schema::SchemaObject {
             metadata: Some(
-                ::std::boxed::Box::new(::schemars::schema::Metadata {
+                Box::new(::schemars::schema::Metadata {
                     title: Some("MyTupleStruct".to_string()),
                     default: Some(
                         ::serde_json::Value::Array(
@@ -84,25 +84,23 @@ impl ::schemars::JsonSchema for MyTupleStruct {
                             ],
                         ),
                     ),
-                    ..::std::default::Default::default()
+                    ..Default::default()
                 }),
             ),
             instance_type: Some(
                 ::schemars::schema::SingleOrVec::Single(
-                    ::std::boxed::Box::new(::schemars::schema::InstanceType::Array),
+                    Box::new(::schemars::schema::InstanceType::Array),
                 ),
             ),
             array: Some(
-                ::std::boxed::Box::new(::schemars::schema::ArrayValidation {
+                Box::new(::schemars::schema::ArrayValidation {
                     items: Some(::schemars::schema::SingleOrVec::Vec(fields)),
-                    additional_items: Some(
-                        ::std::boxed::Box::new(g.subschema_for::<String>()),
-                    ),
+                    additional_items: Some(Box::new(g.subschema_for::<String>())),
                     min_items: Some(2u32),
-                    ..::std::default::Default::default()
+                    ..Default::default()
                 }),
             ),
-            ..::std::default::Default::default()
+            ..Default::default()
         }
             .into()
     }

@@ -87,7 +87,9 @@ impl ::schemars::JsonSchema for DeniedJson {
             ),
             ..::std::default::Default::default()
         };
-        schema.subschemas().not = Some(::std::boxed::Box::new(not.into()));
+        schema.subschemas().not = ::std::option::Option::Some(
+            ::std::boxed::Box::new(not.into()),
+        );
         schema.into()
     }
 }
