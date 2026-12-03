@@ -701,20 +701,27 @@ pub enum StructPropertySerde {
 /// required in Rust. Conversely, only `Required` must be present during
 /// deserialization; the others may be omitted. Note that the rendering of an
 /// `Optional` field of certain types is affected by the value of
-/// [`Settings`](crate::settings::Settings):
+/// [`Settings`]:
 ///
-/// - `Option` -- [`Settings::optional_nullable`](crate::settings::Settings::optional_nullable)
-/// - `Vec`, `Set`, `Map` -- [`Settings::optional_container`](crate::settings::Settings::optional_container)
-/// - `Unit` -- [`Settings::optional_unit`](crate::settings::Settings::optional_unit)
+/// - `Option` -- [`optional_nullable`]
+/// - `Vec`, `Set`, `Map` -- [`optional_container`]
+/// - `Unit` -- [`optional_unit`]
 ///
 /// A flattened property ignores these settings: it renders as its type, or as
 /// an `Option` of it when `Optional`.
+///
+/// [`Settings`]: crate::settings::Settings
+/// [`optional_nullable`]: crate::settings::Settings::optional_nullable
+/// [`optional_container`]: crate::settings::Settings::optional_container
+/// [`optional_unit`]: crate::settings::Settings::optional_unit
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum StructPropertyState {
     /// The field must be present.
     Required,
-    /// The field may be omitted; depending on [`Settings`](crate::settings::Settings) the absence of a
+    /// The field may be omitted; depending on [`Settings`] the absence of a
     /// value may or may not be distinguished from the type's default value.
+    ///
+    /// [`Settings`]: crate::settings::Settings
     Optional,
     /// The field may be omitted; if it is, its value comes from the type's
     /// intrinsic default. For built-in types, serialization of the default
