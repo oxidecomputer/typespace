@@ -492,6 +492,8 @@ impl Attribute<'_> {
                 let reported = match schema {
                     serde_json::Value::Object(map) => {
                         let mut map = map.clone();
+                        // A `$schema` naming draft-07 is dropped, since the
+                        // reported document declares its draft at the root.
                         map.remove("$schema");
                         serde_json::Value::Object(map)
                     }
