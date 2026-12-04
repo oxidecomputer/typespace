@@ -809,13 +809,14 @@ where
                                 target: element.clone(),
                             }])
                         }
-                        // check_type_structure refused a rest that is not a
-                        // sequence.
-                        Some(ArrayElements::Unknown { .. }) | None => {
+                        Some(ArrayElements::Unknown { .. }) => {
                             Feasibility::Impossible(OffenderReason::RestElementsUnknown {
                                 fixed: fields.len(),
                             })
                         }
+                        None => unreachable!(
+                            "check_type_structure refused a rest that is not a sequence"
+                        ),
                     },
                 },
                 _ => Feasibility::IfAllChildren,
