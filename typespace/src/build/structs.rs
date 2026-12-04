@@ -700,8 +700,7 @@ pub enum StructPropertySerde {
 /// Only `Optional` translates into an `Option<T>` type; the others are
 /// required in Rust. Conversely, only `Required` must be present during
 /// deserialization; the others may be omitted. Note that the rendering of an
-/// `Optional` field of certain types is affected by the value of
-/// [`Settings`]:
+/// `Optional` field of certain types is affected by the value of [`Settings`]:
 ///
 /// - `Option` -- [`optional_nullable`]
 /// - `Vec`, `Set`, `Map` -- [`optional_container`]
