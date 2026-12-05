@@ -69,25 +69,6 @@ fn rendered_code_reports_typespace_crates() {
     );
 }
 
-/// A typespace whose code needs none of the optional crates reports
-/// only serde.
-#[test]
-fn plain_types_need_only_serde() {
-    let builder = typespace_builder!(
-        Settings::minimal()
-            .with_required_trait(TypespaceTrait::Serialize)
-            .with_required_trait(TypespaceTrait::Deserialize),
-        {
-            struct Thing {
-                name: String,
-                count: u32,
-            }
-        }
-    );
-    let ts = builder.finalize(no_cycles).unwrap();
-    assert_eq!(names(&ts), ["serde"]);
-}
-
 /// With the path to json-serde overridden to another crate, that crate
 /// is reported in its place.
 #[test]

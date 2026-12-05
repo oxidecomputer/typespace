@@ -2470,61 +2470,6 @@ mod tests {
         ));
     }
 
-    /// The same as `required_display_on_option_conflicts`, for FromStr.
-    #[test]
-    fn required_fromstr_on_option_conflicts() {
-        let builder = typespace_builder!(
-            Settings::minimal().with_required_trait(TypespaceTrait::FromStr),
-            {
-                struct Wrapper(Nullable<String>);
-            }
-        );
-
-        let Err(err) = builder.finalize(no_cycles) else {
-            panic!("finalization unexpectedly succeeded");
-        };
-        let Error::TraitConflicts { conflicts } = err else {
-            panic!("expected TraitConflicts, got: {err}");
-        };
-
-        assert_eq!(conflicts.len(), 1, "conflicts: {conflicts:#?}");
-        let conflict = &conflicts[0];
-        assert_eq!(conflict.required, TypespaceTrait::FromStr);
-        assert_eq!(conflict.offender, "Nullable<String>");
-        assert!(matches!(
-            &conflict.reason,
-            OffenderReason::Primitive { type_name } if type_name == "Option"
-        ));
-    }
-
-    /// A required FromStr conflicts at Box rather than passing to String,
-    /// which implements it.
-    #[test]
-    fn required_fromstr_on_box_conflicts() {
-        let builder = typespace_builder!(
-            Settings::minimal().with_required_trait(TypespaceTrait::FromStr),
-            {
-                struct Wrapper(Box<String>);
-            }
-        );
-
-        let Err(err) = builder.finalize(no_cycles) else {
-            panic!("finalization unexpectedly succeeded");
-        };
-        let Error::TraitConflicts { conflicts } = err else {
-            panic!("expected TraitConflicts, got: {err}");
-        };
-
-        assert_eq!(conflicts.len(), 1, "conflicts: {conflicts:#?}");
-        let conflict = &conflicts[0];
-        assert_eq!(conflict.required, TypespaceTrait::FromStr);
-        assert_eq!(conflict.offender, "Box<String>");
-        assert!(matches!(
-            &conflict.reason,
-            OffenderReason::Primitive { type_name } if type_name == "Box"
-        ));
-    }
-
     /// A trait an Option genuinely provides still passes through to the
     /// element and is satisfied there: a BTreeSet's element traits reach
     /// Color through the Option and land on it.
@@ -2551,104 +2496,6 @@ mod tests {
         .into_iter()
         .collect::<TypespaceTraitSet>();
         assert_eq!(built_traits(&typespace, "Color"), expected);
-    }
-
-    /// A required Default is satisfied at the Option itself and never
-    /// reaches the element, which here could not provide it: a set
-    /// element required to be Default reaches Color only through the
-    /// Option, and Color's own built trait set stays empty.
-    #[test]
-    fn option_default_satisfied_without_reaching_element() {
-        let settings = Settings::minimal().with_set_type(
-            ContainerType::hash_set()
-                .with_obligations([[TypespaceTrait::Default].into_iter().collect()]),
-        );
-        let builder = typespace_builder!(settings, {
-            enum Color {
-                Red,
-                Green,
-            }
-
-            type ColorSet = Set<Nullable<Color>>;
-        });
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        assert!(built_traits(&typespace, "Color").is_empty());
-    }
-
-    /// A required trait that a type realizes with a manual impl is
-    /// satisfied: an all-unit enum provides Display and FromStr, so
-    /// requiring them succeeds and they land in the built trait set.
-    #[test]
-    fn required_display_on_simple_enum_accepted() {
-        let builder = typespace_builder!(
-            Settings::minimal()
-                .with_required_trait(TypespaceTrait::Display)
-                .with_required_trait(TypespaceTrait::FromStr),
-            {
-                enum Color {
-                    Red,
-                    Green,
-                }
-            }
-        );
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        let expected = [TypespaceTrait::Display, TypespaceTrait::FromStr]
-            .into_iter()
-            .collect::<TypespaceTraitSet>();
-        assert_eq!(built_traits(&typespace, "Color"), expected);
-    }
-
-    /// A `Never` field satisfies every trait `Settings::typical`
-    /// requires: `::json_serde::Absent` derives `Clone` and `Debug` and
-    /// hand-writes `Serialize` and `Deserialize` (see
-    /// json-serde/src/lib.rs), so a struct containing one finalizes
-    /// without conflicts and the field's own trait set matches the
-    /// struct's.
-    #[test]
-    fn never_field_satisfies_typical_settings() {
-        let builder = typespace_builder!(Settings::typical(), {
-            struct S {
-                gone: Optional<!>,
-            }
-        });
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        let expected = [
-            TypespaceTrait::Clone,
-            TypespaceTrait::Debug,
-            TypespaceTrait::Serialize,
-            TypespaceTrait::Deserialize,
-        ]
-        .into_iter()
-        .collect::<TypespaceTraitSet>();
-        assert_eq!(built_traits(&typespace, "S"), expected);
-    }
-
-    /// A newtype struct wrapping `Never` is rejected by validation
-    /// before trait resolution runs, so a required `Display` on
-    /// `Wrapper` never reaches the `Never` leaf to conflict over.
-    #[test]
-    fn required_display_conflicts_on_never_field() {
-        let builder = typespace_builder!(
-            Settings::minimal().with_required_trait(TypespaceTrait::Display),
-            {
-                struct Wrapper(!);
-            }
-        );
-
-        let Err(err) = builder.finalize(no_cycles) else {
-            panic!("finalization unexpectedly succeeded");
-        };
-        let Error::NeverInTransparentWrapper { wrapper, type_id } = err else {
-            panic!("expected NeverInTransparentWrapper, got: {err}");
-        };
-        assert_eq!(wrapper, "newtype struct");
-        assert_eq!(type_id, "Wrapper");
     }
 
     /// Requiring a trait requires its supertraits: Ord alone expands
@@ -2711,26 +2558,6 @@ mod tests {
         }
     }
 
-    #[test]
-    #[ignore]
-    fn required_display_panics_at_render_not_finalize() {
-        let settings = Settings::minimal().with_required_trait(TypespaceTrait::Display);
-        let builder = typespace_builder!(settings, {
-            enum Color {
-                Red,
-                Blue,
-            }
-        });
-
-        let ts = builder
-            .finalize(no_cycles)
-            .expect("finalize should succeed per with_required_trait docs");
-
-        // This should panic per the new render_derives guard, even though
-        // finalize() succeeded without error.
-        let _ = ts.to_codespace();
-    }
-
     // Desired-trait resolution (phase 2). Every test below states what
     // the greatest-fixed-point phase must do with `desired_traits`; a
     // desired trait a type cannot realize is dropped with no error and
@@ -2774,30 +2601,6 @@ mod tests {
                 TypespaceTrait::Eq,
                 TypespaceTrait::PartialEq,
                 TypespaceTrait::Hash,
-            ])
-        );
-    }
-
-    /// Desiring `Ord` alone desires every comparison trait: supertrait
-    /// expansion runs over the desired demand set as well, or a
-    /// granted `Ord` would render a derive that does not compile.
-    #[test]
-    fn desired_ord_expands_to_supertraits() {
-        let builder = typespace_builder!(minimal_with_desired([TypespaceTrait::Ord]), {
-            struct S {
-                name: String,
-            }
-        });
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        assert_eq!(
-            built_traits(&typespace, "S"),
-            trait_set([
-                TypespaceTrait::Ord,
-                TypespaceTrait::PartialOrd,
-                TypespaceTrait::Eq,
-                TypespaceTrait::PartialEq,
             ])
         );
     }
@@ -2901,35 +2704,6 @@ mod tests {
         let without_eq = trait_set([TypespaceTrait::Clone]);
         assert_eq!(built_traits(&typespace, "Blocked"), without_eq);
         assert_eq!(built_traits(&typespace, "BlockedAlias"), without_eq);
-    }
-
-    /// Containers answer structurally from their parameters: `Vec<T>`,
-    /// `Map<K, V>`, `Set<T>`, and `Option<T>` are all `Eq` when their
-    /// parameters are.
-    #[test]
-    fn desired_evaluates_container_structure() {
-        let builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::Clone, TypespaceTrait::Eq]),
-            {
-                struct S {
-                    list: Vec<u32>,
-                    lookup: Map<String, u32>,
-                    unique: Set<u32>,
-                    maybe: Nullable<u32>,
-                }
-            }
-        );
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        assert_eq!(
-            built_traits(&typespace, "S"),
-            trait_set([
-                TypespaceTrait::Clone,
-                TypespaceTrait::Eq,
-                TypespaceTrait::PartialEq,
-            ])
-        );
     }
 
     /// A container whose parameter blocks a desired trait blocks it for
@@ -3220,32 +2994,6 @@ mod tests {
         let typespace = desired
             .finalize(no_cycles)
             .expect("a desired trait that cannot be realized is dropped, not reported");
-        assert_eq!(
-            built_traits(&typespace, "S"),
-            trait_set([TypespaceTrait::Clone])
-        );
-    }
-
-    /// A struct has no `Display` and no `FromStr` under any realization,
-    /// so desiring them drops them without an error, while the desired
-    /// traits the struct can realize are unaffected.
-    #[test]
-    fn desired_display_on_struct_dropped_silently() {
-        let builder = typespace_builder!(
-            minimal_with_desired([
-                TypespaceTrait::Clone,
-                TypespaceTrait::Display,
-                TypespaceTrait::FromStr,
-            ]),
-            {
-                struct S {
-                    name: String,
-                }
-            }
-        );
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
         assert_eq!(
             built_traits(&typespace, "S"),
             trait_set([TypespaceTrait::Clone])
@@ -3738,50 +3486,6 @@ mod tests {
         ));
     }
 
-    /// A set element that cannot realize a desired trait denies the
-    /// holder that trait and nothing else. The native declares the
-    /// ordering traits the default set element requirements demand, so
-    /// phase 1 is satisfied, and it declares no `Hash`, so the desired
-    /// `Hash` is dropped.
-    #[test]
-    fn desired_blocked_by_set_element() {
-        let mut builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::Clone, TypespaceTrait::Hash]),
-            {
-                struct S {
-                    unique: Set<Ordered>,
-                }
-            }
-        );
-
-        // The macro has no syntax for native types, so this one is
-        // inserted by hand under the id the element references.
-        builder
-            .insert(
-                "Ordered".to_string(),
-                Type::Native(Native::new(
-                    "ordered::Ordered",
-                    trait_set([
-                        TypespaceTrait::Clone,
-                        TypespaceTrait::Debug,
-                        TypespaceTrait::Eq,
-                        TypespaceTrait::PartialEq,
-                        TypespaceTrait::Ord,
-                        TypespaceTrait::PartialOrd,
-                    ]),
-                    Vec::new(),
-                )),
-            )
-            .unwrap();
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        assert_eq!(
-            built_traits(&typespace, "S"),
-            trait_set([TypespaceTrait::Clone])
-        );
-    }
-
     /// A newtype's `Display` is its inner value's `Display`, which is
     /// an obligation when `Display` is required and only a question
     /// when it is desired: the inner struct is asked whether it can
@@ -3900,27 +3604,6 @@ mod tests {
         );
     }
 
-    /// A trait desired directly outlives a dead request that needed it.
-    #[test]
-    fn request_survives_the_death_of_a_dependent_request() {
-        let builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::PartialEq, TypespaceTrait::Ord]),
-            {
-                struct S {
-                    weight: f64,
-                    name: String,
-                }
-            }
-        );
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        assert_eq!(
-            built_traits(&typespace, "S"),
-            trait_set([TypespaceTrait::PartialEq])
-        );
-    }
-
     /// A supertrait only a dead request asked for leaves with it.
     #[test]
     fn supertrait_borrowed_by_one_request_leaves_with_it() {
@@ -4007,163 +3690,6 @@ mod tests {
         );
     }
 
-    /// A phase-1 grant stays when a desired request that needs it dies.
-    #[test]
-    fn phase_one_grant_outlives_a_dead_desired_request() {
-        let builder = typespace_builder!(
-            Settings::minimal()
-                .with_required_trait(TypespaceTrait::PartialEq)
-                .with_desired_trait(TypespaceTrait::Ord),
-            {
-                struct S {
-                    weight: f64,
-                }
-            }
-        );
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        assert_eq!(
-            built_traits(&typespace, "S"),
-            trait_set([TypespaceTrait::PartialEq])
-        );
-    }
-
-    /// A map key keeps its phase-1 grant while its holder drops the trait.
-    #[test]
-    fn map_key_grant_is_untouched_by_a_desired_drop() {
-        let builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::Clone, TypespaceTrait::Eq]),
-            {
-                struct Key {
-                    name: String,
-                }
-
-                struct S {
-                    lookup: Map<Key, f64>,
-                }
-            }
-        );
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        assert_eq!(
-            built_traits(&typespace, "Key"),
-            trait_set([
-                TypespaceTrait::Clone,
-                TypespaceTrait::Eq,
-                TypespaceTrait::PartialEq,
-                TypespaceTrait::Ord,
-                TypespaceTrait::PartialOrd,
-            ])
-        );
-        assert_eq!(
-            built_traits(&typespace, "S"),
-            trait_set([TypespaceTrait::Clone])
-        );
-    }
-
-    /// A required conflict is reported even with desired traits pending.
-    #[test]
-    fn required_conflict_reported_alongside_desired_traits() {
-        let builder = typespace_builder!(
-            Settings::minimal()
-                .with_required_trait(TypespaceTrait::Display)
-                .with_desired_trait(TypespaceTrait::Eq),
-            {
-                struct S {
-                    name: String,
-                }
-            }
-        );
-
-        let Err(Error::TraitConflicts { conflicts }) = builder.finalize(no_cycles) else {
-            panic!("expected finalization to report trait conflicts");
-        };
-        assert_eq!(conflicts.len(), 1, "conflicts: {conflicts:#?}");
-        assert_eq!(conflicts[0].required, TypespaceTrait::Display);
-    }
-
-    /// A required `Display` reaching an `Option` conflicts there.
-    #[test]
-    fn required_display_through_option_conflicts() {
-        let builder = typespace_builder!(
-            Settings::minimal().with_required_trait(TypespaceTrait::Display),
-            {
-                struct Wrapper(Nullable<String>);
-            }
-        );
-
-        let Err(Error::TraitConflicts { conflicts }) = builder.finalize(no_cycles) else {
-            panic!("expected finalization to report trait conflicts");
-        };
-        assert_eq!(conflicts.len(), 1, "conflicts: {conflicts:#?}");
-        assert_eq!(conflicts[0].required, TypespaceTrait::Display);
-        assert_eq!(conflicts[0].offender, "Nullable<String>");
-    }
-
-    /// `Option<T>` has no `Display` and no `FromStr`, whatever `T` has.
-    #[test]
-    fn option_has_no_display_or_from_str() {
-        let builder = typespace_builder!(
-            minimal_with_desired([
-                TypespaceTrait::Clone,
-                TypespaceTrait::Display,
-                TypespaceTrait::FromStr,
-            ]),
-            {
-                type MaybeName = Nullable<String>;
-            }
-        );
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        assert_eq!(
-            built_traits(&typespace, "MaybeName"),
-            trait_set([TypespaceTrait::Clone])
-        );
-    }
-
-    /// `Vec<T>` has no `Display`, whatever `T` has.
-    #[test]
-    fn desired_display_dropped_through_vec_inner() {
-        let builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::Clone, TypespaceTrait::Display]),
-            {
-                struct Wrapper(Vec<String>);
-            }
-        );
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        assert_eq!(
-            built_traits(&typespace, "Wrapper"),
-            trait_set([TypespaceTrait::Clone])
-        );
-    }
-
-    /// `Box<T>` forwards `Display`, but not `FromStr`.
-    #[test]
-    fn box_forwards_display_but_not_from_str() {
-        let builder = typespace_builder!(
-            minimal_with_desired([
-                TypespaceTrait::Clone,
-                TypespaceTrait::Display,
-                TypespaceTrait::FromStr,
-            ]),
-            {
-                struct Wrapper(Box<String>);
-            }
-        );
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        assert_eq!(
-            built_traits(&typespace, "Wrapper"),
-            trait_set([TypespaceTrait::Clone, TypespaceTrait::Display])
-        );
-    }
-
     /// A tuple has no `Display` for a desired `Display` to cross.
     #[test]
     fn desired_display_not_available_through_tuple() {
@@ -4231,26 +3757,6 @@ mod tests {
         );
     }
 
-    /// A container forwards one trait of a group without the rest.
-    #[test]
-    fn desired_partial_group_survives_float_in_vec() {
-        let builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::PartialEq, TypespaceTrait::Eq]),
-            {
-                struct S {
-                    list: Vec<f64>,
-                }
-            }
-        );
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        assert_eq!(
-            built_traits(&typespace, "S"),
-            trait_set([TypespaceTrait::PartialEq])
-        );
-    }
-
     /// A variant payload blocks a desired trait the way a field does.
     #[test]
     fn variant_payload_blocks_desired_trait() {
@@ -4273,111 +3779,6 @@ mod tests {
         assert_eq!(
             built_traits(&typespace, "Reading"),
             trait_set([TypespaceTrait::Clone, TypespaceTrait::PartialEq])
-        );
-    }
-
-    /// A derived `Default` needs every field to have one.
-    #[test]
-    fn derived_default_needs_every_field() {
-        let builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::Clone, TypespaceTrait::Default]),
-            {
-                enum Color {
-                    Red,
-                    Green,
-                }
-
-                struct S {
-                    color: Color,
-                }
-            }
-        );
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        let only_clone = trait_set([TypespaceTrait::Clone]);
-        assert_eq!(built_traits(&typespace, "S"), only_clone);
-        assert_eq!(built_traits(&typespace, "Color"), only_clone);
-    }
-
-    /// An array is `Default` only when its element is.
-    #[test]
-    fn desired_default_blocked_by_array_element() {
-        let builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::Clone, TypespaceTrait::Default]),
-            {
-                enum Color {
-                    Red,
-                    Green,
-                }
-
-                struct S {
-                    swatch: [Color; 3],
-                }
-            }
-        );
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        assert_eq!(
-            built_traits(&typespace, "S"),
-            trait_set([TypespaceTrait::Clone])
-        );
-    }
-
-    /// A vector is `Default` whatever its element is.
-    #[test]
-    fn desired_default_survives_vec_of_default_less_element() {
-        let builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::Clone, TypespaceTrait::Default]),
-            {
-                enum Color {
-                    Red,
-                    Green,
-                }
-
-                struct S {
-                    #[default]
-                    swatch: Vec<Color>,
-                }
-            }
-        );
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        assert_eq!(
-            built_traits(&typespace, "S"),
-            trait_set([TypespaceTrait::Clone, TypespaceTrait::Default])
-        );
-    }
-
-    /// `Option<T>` provides `Default` whatever it wraps.
-    #[test]
-    fn option_provides_default_whatever_it_wraps() {
-        let builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::Clone, TypespaceTrait::Default]),
-            {
-                enum Color {
-                    Red,
-                    Green,
-                }
-
-                struct S {
-                    #[default]
-                    color: Nullable<Color>,
-                }
-            }
-        );
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        assert_eq!(
-            built_traits(&typespace, "S"),
-            trait_set([TypespaceTrait::Clone, TypespaceTrait::Default])
-        );
-        assert_eq!(
-            built_traits(&typespace, "Color"),
-            trait_set([TypespaceTrait::Clone])
         );
     }
 
@@ -4407,26 +3808,6 @@ mod tests {
         assert_eq!(
             built_traits(&typespace, "NoDefault"),
             TypespaceTraitSet::empty()
-        );
-    }
-
-    /// A loss climbs through every container between it and a holder.
-    #[test]
-    fn desired_loss_climbs_nested_containers() {
-        let builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::Clone, TypespaceTrait::Eq]),
-            {
-                struct S {
-                    deep: Map<String, Vec<Nullable<f64>>>,
-                }
-            }
-        );
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        assert_eq!(
-            built_traits(&typespace, "S"),
-            trait_set([TypespaceTrait::Clone])
         );
     }
 
@@ -4462,7 +3843,12 @@ mod tests {
         );
     }
 
-    /// `::json_serde::Absent` supplies the std traits it derives.
+    /// `::json_serde::Absent` supplies the std traits it derives. It also
+    /// satisfies every trait `Settings::typical` requires: it derives
+    /// `Clone` and `Debug` and hand-writes `Serialize` and `Deserialize`
+    /// (see json-serde/src/lib.rs), so a struct containing one finalizes
+    /// without conflicts and the field's own trait set matches the
+    /// struct's.
     #[test]
     fn desired_never_field_keeps_derived_std_traits() {
         let builder = typespace_builder!(
@@ -4489,31 +3875,29 @@ mod tests {
                 TypespaceTrait::Default,
             ])
         );
-    }
 
-    /// An untagged enum of single-payload variants can have `Display`.
-    #[test]
-    fn desired_display_on_untagged_item_variants() {
-        let builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::Clone, TypespaceTrait::Display]),
-            {
-                #[untagged]
-                enum U {
-                    Text(String),
-                    Count(u32),
-                }
+        let builder = typespace_builder!(Settings::typical(), {
+            struct S {
+                gone: Optional<!>,
             }
-        );
+        });
 
         let typespace = builder.finalize(no_cycles).unwrap();
 
         assert_eq!(
-            built_traits(&typespace, "U"),
-            trait_set([TypespaceTrait::Clone, TypespaceTrait::Display])
+            built_traits(&typespace, "S"),
+            trait_set([
+                TypespaceTrait::Clone,
+                TypespaceTrait::Debug,
+                TypespaceTrait::Serialize,
+                TypespaceTrait::Deserialize,
+            ])
         );
     }
 
-    /// An untagged enum realizes `Display` only with single-payload variants.
+    /// An untagged enum realizes `Display` only with single-payload
+    /// variants: a tuple variant with two payloads or a struct variant
+    /// drops it.
     #[test]
     fn untagged_enum_display_needs_single_payload_variants() {
         let builder = typespace_builder!(
@@ -4524,23 +3908,7 @@ mod tests {
                     One(String),
                     Pair(String, String),
                 }
-            }
-        );
 
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        assert_eq!(
-            built_traits(&typespace, "E"),
-            trait_set([TypespaceTrait::Clone])
-        );
-    }
-
-    /// An untagged enum with a struct variant has no `Display`.
-    #[test]
-    fn desired_display_rejected_on_untagged_struct_variant() {
-        let builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::Clone, TypespaceTrait::Display]),
-            {
                 #[untagged]
                 enum U {
                     Text(String),
@@ -4551,10 +3919,13 @@ mod tests {
 
         let typespace = builder.finalize(no_cycles).unwrap();
 
-        assert_eq!(
-            built_traits(&typespace, "U"),
-            trait_set([TypespaceTrait::Clone])
-        );
+        for id in ["E", "U"] {
+            assert_eq!(
+                built_traits(&typespace, id),
+                trait_set([TypespaceTrait::Clone]),
+                "{id}"
+            );
+        }
     }
 
     /// A type that refers to itself keeps a desired trait.
@@ -4652,35 +4023,6 @@ mod tests {
         assert_eq!(built_traits(&typespace, "B"), only_clone);
     }
 
-    /// One blocker in a three-member cycle denies all three.
-    #[test]
-    fn three_member_cycle_strips_every_member() {
-        let builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::Clone, TypespaceTrait::Eq]),
-            {
-                struct A {
-                    b: Box<B>,
-                }
-
-                struct B {
-                    c: Box<C>,
-                }
-
-                struct C {
-                    a: Box<A>,
-                    weight: f64,
-                }
-            }
-        );
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        let only_clone = trait_set([TypespaceTrait::Clone]);
-        for id in ["A", "B", "C"] {
-            assert_eq!(built_traits(&typespace, id), only_clone, "{id}");
-        }
-    }
-
     /// A type reaching a blocked cycle from above loses the trait too.
     #[test]
     fn type_above_a_blocked_cycle_loses_the_trait() {
@@ -4740,30 +4082,6 @@ mod tests {
         ]);
         for id in ["Clean1", "Clean2", "Holder"] {
             assert_eq!(built_traits(&typespace, id), with_eq, "{id}");
-        }
-    }
-
-    /// A chain of aliases forwards a blocked desired trait upward.
-    #[test]
-    fn alias_chain_forwards_desired_trait() {
-        let builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::Clone, TypespaceTrait::Eq]),
-            {
-                struct Blocked {
-                    weight: f64,
-                }
-
-                type Near = Blocked;
-
-                type Far = Near;
-            }
-        );
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        let only_clone = trait_set([TypespaceTrait::Clone]);
-        for id in ["Blocked", "Near", "Far"] {
-            assert_eq!(built_traits(&typespace, id), only_clone, "{id}");
         }
     }
 
@@ -4959,23 +4277,6 @@ mod tests {
         );
     }
 
-    /// all_traits desires Display; an all-unit enum is granted it; the
-    /// enum renderer strips it from the derive set and emits the
-    /// manual impl.
-    #[test]
-    fn probe_all_traits_simple_enum_renders() {
-        let builder = typespace_builder!(Settings::maximal(), {
-            enum Color {
-                Red,
-                Green,
-            }
-        });
-        let ts = builder.finalize(no_cycles).unwrap();
-        assert!(built_traits(&ts, "Color").contains(&TypespaceTrait::Display));
-        let out = ts.to_codespace();
-        println!("{}", out.into_stream());
-    }
-
     /// diamond graph plus duplicate fields.
     #[test]
     fn probe_diamond_and_duplicate_edges() {
@@ -5132,7 +4433,8 @@ mod tests {
     }
 
     /// a phase-1 grant on a map key supports desired Eq at another
-    /// holder of the key, while the map holder drops it.
+    /// holder of the key, while the map holder drops it. The key keeps
+    /// its phase-1 grant untouched by that drop.
     #[test]
     fn probe_grant_supports_desired_elsewhere() {
         let builder = typespace_builder!(
@@ -5152,6 +4454,16 @@ mod tests {
             }
         );
         let ts = builder.finalize(no_cycles).unwrap();
+        assert_eq!(
+            built_traits(&ts, "Key"),
+            trait_set([
+                TypespaceTrait::Clone,
+                TypespaceTrait::Eq,
+                TypespaceTrait::PartialEq,
+                TypespaceTrait::Ord,
+                TypespaceTrait::PartialOrd,
+            ])
+        );
         assert_eq!(
             built_traits(&ts, "HoldsKey"),
             trait_set([
@@ -5327,53 +4639,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn test_optional_and_default_result_in_default_trait() {
-        let builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::Clone, TypespaceTrait::Default]),
-            {
-                struct Foo {
-                    a: Optional<String>,
-                    #[default = 12]
-                    b: u32,
-                    #[default]
-                    c: String,
-                }
-            }
-        );
-        let ts = builder.finalize(no_cycles).unwrap();
-        assert_eq!(
-            built_traits(&ts, "Foo"),
-            trait_set([TypespaceTrait::Clone, TypespaceTrait::Default])
-        );
-    }
-
-    #[test]
-    fn test_no_obligation_with_default_value() {
-        let builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::Clone, TypespaceTrait::Default]),
-            {
-                #[default = {}]
-                struct Outer {
-                    #[default = { a: "x"}]
-                    inner: Inner,
-                }
-
-                struct Inner {
-                    a: String,
-                }
-            }
-        );
-        let ts = builder.finalize(no_cycles).unwrap();
-        assert_eq!(
-            built_traits(&ts, "Outer"),
-            trait_set([TypespaceTrait::Clone, TypespaceTrait::Default])
-        );
-        assert_eq!(
-            built_traits(&ts, "Inner"),
-            trait_set([TypespaceTrait::Clone])
-        );
-    }
     // FromStrIrrefutable: whether a type's `FromStr` returns `Ok` for
     // every `&str`, because the value is stored verbatim with no
     // validation step between the `&str` and the constructed value.

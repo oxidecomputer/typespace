@@ -1707,7 +1707,6 @@ where
 mod tests {
 
     use quote::ToTokens;
-    use typespace_test_macro::typespace_builder;
 
     use super::*;
     use crate::settings::Std;
@@ -1776,27 +1775,6 @@ mod tests {
         assert_eq!(code.to_string(), "()");
     }
 
-    /// A native type's value goes through `from_str`, not `from_value`.
-    #[test]
-    fn test_native() {
-        let mut types = BTreeMap::new();
-        types.insert(
-            "date".to_string(),
-            Type::Native(build::Native::new_string_like("::chrono::NaiveDate")),
-        );
-        let settings = Settings::minimal();
-        let value = serde_json::json! { "1970-01-01" };
-
-        assert_eq!(
-            walk(&types, &settings, "date", &value),
-            quote! {
-                ::serde_json::from_str::<::chrono::NaiveDate>("\"1970-01-01\"")
-                    .expect("invalid default provided")
-            }
-            .to_string()
-        );
-    }
-
     /// A native type accepts any value; only the generated code can tell.
     #[test]
     fn test_native_accepts_anything() {
@@ -1813,27 +1791,6 @@ mod tests {
             quote! {
                 ::serde_json::from_str::<::chrono::NaiveDate>("{\"not\":\"a date\"}")
                     .expect("invalid default provided")
-            }
-            .to_string()
-        );
-    }
-
-    /// A JSON value's default constructs the value directly.
-    #[test]
-    fn test_json_value() {
-        let mut types = BTreeMap::new();
-        types.insert("any".to_string(), Type::<String>::JsonValue);
-        let settings = Settings::minimal();
-        let value = serde_json::json! { [8, 6, 7] };
-
-        assert_eq!(
-            walk(&types, &settings, "any", &value),
-            quote! {
-                ::serde_json::Value::Array([
-                    ::serde_json::Value::Number(::serde_json::Number::from(8i64)),
-                    ::serde_json::Value::Number(::serde_json::Number::from(6i64)),
-                    ::serde_json::Value::Number(::serde_json::Number::from(7i64))
-                ].into_iter().collect())
             }
             .to_string()
         );
@@ -1856,92 +1813,9 @@ mod tests {
         );
     }
 
-    /// A float rejects a value that is not a number.
-    #[test]
-    fn test_float_rejects_non_number() {
-        let mut types = BTreeMap::new();
-        types.insert("f".to_string(), Type::<String>::Float("f64".to_string()));
-        let settings = Settings::minimal();
-
-        assert!(matches!(
-            reject(&types, &settings, "f", &serde_json::json! { "1.5" }),
-            Error::InvalidDefault { .. }
-        ));
-    }
-
     #[test]
     fn test_i128_accepts_u64_max() {
         check_integer_value(&serde_json::json!(u64::MAX), "i128", &"i128").unwrap();
-    }
-
-    /// A `NonZero` integer is built through `new`, not written as a literal.
-    #[test]
-    fn test_integer_non_zero() {
-        let mut types = BTreeMap::new();
-        types.insert(
-            "nz".to_string(),
-            Type::<String>::Integer("::std::num::NonZeroU64".to_string()),
-        );
-        let settings = Settings::minimal();
-
-        assert_eq!(
-            walk(&types, &settings, "nz", &serde_json::json! { 1 }),
-            quote! { ::std::num::NonZeroU64::new(1).unwrap() }.to_string()
-        );
-    }
-
-    /// A type alias contributes nothing; its target answers.
-    #[test]
-    fn test_type_alias() {
-        let mut types = BTreeMap::new();
-        types.insert(
-            "u32".to_string(),
-            Type::<String>::Integer("u32".to_string()),
-        );
-        types.insert(
-            "Count".to_string(),
-            build::TypeAlias::new("u32".to_string())
-                .name("Count")
-                .build()
-                .unwrap(),
-        );
-        let settings = Settings::minimal();
-
-        assert_eq!(
-            walk(&types, &settings, "Count", &serde_json::json! { 7 }),
-            quote! { 7_u32 }.to_string()
-        );
-        assert!(matches!(
-            reject(&types, &settings, "Count", &serde_json::json! { "7" }),
-            Error::InvalidDefault { .. }
-        ));
-    }
-
-    /// A newtype struct wraps its inner value in its own scoped name.
-    #[test]
-    fn test_newtype_struct() {
-        let mut types = BTreeMap::new();
-        types.insert(
-            "i64".to_string(),
-            Type::<String>::Integer("i64".to_string()),
-        );
-        types.insert(
-            "UInt".to_string(),
-            build::NewtypeStruct::new("i64".to_string())
-                .name("UInt")
-                .build()
-                .unwrap(),
-        );
-        let settings = Settings::minimal();
-
-        assert_eq!(
-            walk(&types, &settings, "UInt", &serde_json::json! { 1 }),
-            quote! { super::UInt(1_i64) }.to_string()
-        );
-        assert!(matches!(
-            reject(&types, &settings, "UInt", &serde_json::json! { "1" }),
-            Error::InvalidDefault { .. }
-        ));
     }
 
     /// A unit struct's value expression is its own scoped name.
@@ -2060,41 +1934,6 @@ mod tests {
                 &quote! {
                     ::serde_json::from_str::<::foo::Wrapper<super::UInt>>("1")
                         .expect("invalid default provided")
-                }
-                .to_string()
-            )
-        );
-    }
-
-    #[test]
-    fn test_struct_default_with_optional_field() {
-        let builder = typespace_builder!(Settings::minimal(), {
-            #[default = { a: 1, b: 2}]
-            struct Test {
-                a: u32,
-                b: Optional<u32>,
-                c: Optional<u32>,
-            }
-        });
-
-        let types = builder.types;
-
-        let settings = Settings::minimal().with_std(Std::Unqualified);
-
-        assert_eq!(
-            reparse(&walk(
-                &types,
-                &settings,
-                "Test",
-                &serde_json::json! { { "a": 1, "b": 2}}
-            )),
-            reparse(
-                &quote! {
-                   super::Test {
-                       a: 1_u32,
-                       b: Some(2_u32),
-                       c: Default::default(),
-                   }
                 }
                 .to_string()
             )

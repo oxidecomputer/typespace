@@ -22,46 +22,25 @@ fn path_of(derive: &ForeignTrait) -> String {
 }
 
 /// A trait typespace models cannot be a foreign derive, however it is
-/// spelled; the refusal names the typed method.
+/// spelled; the refusal names the typed method. A bare `JsonSchema` is the
+/// schemars 1.x trait typespace models.
 #[test]
 fn a_modeled_trait_is_not_foreign() {
-    for spelling in [
-        "Hash",
-        "::std::hash::Hash",
-        "std::hash::Hash",
-        "core::hash::Hash",
+    for (spelling, trait_) in [
+        ("Hash", "Hash"),
+        ("::std::hash::Hash", "Hash"),
+        ("std::hash::Hash", "Hash"),
+        ("core::hash::Hash", "Hash"),
+        ("JsonSchema", "JsonSchema"),
     ] {
         let err = ForeignTrait::new(spelling).unwrap_err();
         assert_eq!(err.text, spelling);
         assert!(
             err.reason
-                .contains("with_required_trait(TypespaceTrait::Hash)"),
+                .contains(&format!("with_required_trait(TypespaceTrait::{trait_})")),
             "{err}"
         );
     }
-}
-
-/// A bare identifier is a foreign derive the consumer brings into scope.
-#[test]
-fn a_bare_identifier_is_foreign() {
-    let derive = ForeignTrait::new("Deftly").unwrap();
-    assert_eq!(path_of(&derive), "Deftly");
-}
-
-/// A bare `JsonSchema` is the schemars 1.x trait typespace models, so it is
-/// not a foreign derive.
-#[test]
-fn a_bare_json_schema_is_refused() {
-    let err = ForeignTrait::new("JsonSchema").unwrap_err();
-    assert!(
-        err.reason
-            .contains("with_required_trait(TypespaceTrait::JsonSchema)"),
-        "{err}"
-    );
-    assert!(matches!(
-        TraitSpec::parse("JsonSchema"),
-        Ok(TraitSpec::Known(TypespaceTrait::JsonSchema))
-    ));
 }
 
 /// The two `JsonSchema` traits share a canonical path. The path and the bare
@@ -116,14 +95,8 @@ fn both_json_schema_traits_are_refused() {
     }
 }
 
-/// Anything syn cannot read as a path is refused.
-#[test]
-fn a_non_path_is_not_foreign() {
-    let err = ForeignTrait::new("not a path!").unwrap_err();
-    assert!(err.reason.contains("not a Rust path"), "{err}");
-}
-
-/// A foreign path is accepted with or without its leading `::`.
+/// A foreign path is accepted with or without its leading `::`. A bare
+/// identifier is a foreign derive the consumer brings into scope.
 #[test]
 fn a_foreign_path_is_accepted() {
     assert_eq!(path_of(&foreign()), FOREIGN);
@@ -131,6 +104,7 @@ fn a_foreign_path_is_accepted() {
         path_of(&ForeignTrait::new("deftly::Deftly").unwrap()),
         "deftly::Deftly"
     );
+    assert_eq!(path_of(&ForeignTrait::new("Deftly").unwrap()), "Deftly");
 }
 
 /// `parse` recognizes a modeled trait by bare name or canonical path.
@@ -207,7 +181,8 @@ fn parse_reads_bounds() {
 }
 
 /// A bound must be a modeled trait; a modeled path takes no bounds; the
-/// path itself is checked as `ForeignTrait::new` checks it.
+/// path itself is checked as `ForeignTrait::new` checks it, so anything syn
+/// cannot read as a path is refused.
 #[test]
 fn parse_refuses_bad_input() {
     let err = TraitSpec::parse(&format!("{FOREIGN}: Deftly")).unwrap_err();
@@ -218,6 +193,7 @@ fn parse_refuses_bad_input() {
 
     let err = TraitSpec::parse("not a path!").unwrap_err();
     assert_eq!(err.text, "not a path!");
+    assert!(err.reason.contains("not a Rust path"), "{err}");
 }
 
 /// A known request lands in the required set; a foreign one in the

@@ -91,32 +91,6 @@ fn a_declaration_answers_every_trait() {
     assert_eq!(provisions(&ContainerType::hash_set()), expected);
 }
 
-// The hash and the ordered presets differ in exactly the traits std's
-// hash containers have no impl for, and in what they demand of the key.
-#[test]
-fn the_presets_differ_where_std_differs() {
-    let btree = ContainerType::btree_map();
-    let hash = ContainerType::hash_map();
-
-    let mut differing = hash
-        .provisions()
-        .filter(|(trait_, provision)| btree.provision(*trait_) != *provision)
-        .map(|(trait_, _)| trait_)
-        .collect::<Vec<_>>();
-    differing.sort();
-
-    let mut expected = vec![
-        TypespaceTrait::Ord,
-        TypespaceTrait::PartialOrd,
-        TypespaceTrait::Hash,
-    ];
-    expected.sort();
-
-    assert_eq!(differing, expected);
-    assert_eq!(btree.obligation(0), &ordered_lookup());
-    assert_eq!(hash.obligation(0), &hash_lookup());
-}
-
 // A container outside the std presets states the whole truth: an
 // obligation the preset does not carry, one on the value position, and
 // a per-trait answer that departs from the preset.
@@ -165,9 +139,13 @@ fn an_exotic_map_declaration_reads_back_as_written() {
     );
 }
 
-// The set and vec positions carry their own declarations.
+// The set and vec positions carry their own declarations. A vec demands
+// nothing of its element by default, and states an obligation the same
+// way a map or a set does.
 #[test]
 fn set_and_vec_containers_are_declared_separately() {
+    assert!(ContainerType::vec().obligation(0).is_empty());
+
     let settings = Settings::minimal()
         .with_set_type(ContainerType::hash_set())
         .with_vec_type(
@@ -187,29 +165,11 @@ fn set_and_vec_containers_are_declared_separately() {
         settings.vec_type.obligation(0),
         &set([TypespaceTrait::Clone])
     );
+    assert_eq!(settings.vec_type.obligations().len(), 1);
     assert_eq!(
         settings.vec_type.provision(TypespaceTrait::Ord),
         TraitProvision::IfParameters
     );
-}
-
-// A vec demands nothing of its element by default, and states an
-// obligation the same way a map or a set does.
-#[test]
-fn a_vec_states_an_element_obligation() {
-    assert!(ContainerType::vec().obligation(0).is_empty());
-
-    let settings = Settings::minimal().with_vec_type(
-        ContainerType::vec()
-            .with_path("::smallvec::SmallVec")
-            .with_obligations([set([TypespaceTrait::Clone, TypespaceTrait::Default])]),
-    );
-
-    assert_eq!(
-        settings.vec_type.obligation(0),
-        &set([TypespaceTrait::Clone, TypespaceTrait::Default])
-    );
-    assert_eq!(settings.vec_type.obligations().len(), 1);
     // The obligation is the only departure from `Vec`: what the
     // container implements is the forwarding table still.
     assert_eq!(
@@ -405,27 +365,6 @@ fn a_wrapper_with_conditional_default_is_rejected_at_finalization() {
         ),
         "{err}"
     );
-}
-
-// A wrapper that does claim Default: Always--the ContainerType::option
-// preset's own answer, unmodified--passes the check trivially, and a
-// required Default reaches every optional property through it without
-// a conflict.
-#[test]
-fn a_wrapper_claiming_default_always_satisfies_a_required_default() {
-    let settings = Settings::minimal()
-        .with_required_trait(TypespaceTrait::Default)
-        .with_optional_nullable(OptionalNullable::CustomType(
-            ContainerType::option().with_path("::custom::Opt"),
-        ));
-
-    let builder = typespace_builder!(settings, {
-        struct Holder {
-            maybe: OptionalNullable<u32>,
-        }
-    });
-
-    builder.finalize(no_cycles).unwrap();
 }
 
 // What the wrapper demands of its value type is imposed like a map

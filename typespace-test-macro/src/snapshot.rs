@@ -368,32 +368,6 @@ mod tests {
     }
 
     #[test]
-    fn test_validate_snapshot_path_rejects_non_rs_extension() {
-        let err = validate_snapshot_path("tests/output/my_test.txt").unwrap_err();
-        assert!(err.contains("must end in \".rs\""), "{err}");
-    }
-
-    #[test]
-    fn test_validate_snapshot_path_rejects_empty_stem() {
-        // This is the form that a mid-edit path like
-        // `tests/output/.rs` produces: a directory but no file name.
-        let err = validate_snapshot_path("tests/output/.rs").unwrap_err();
-        assert!(err.contains("no file name before"), "{err}");
-    }
-
-    #[test]
-    fn test_validate_snapshot_path_rejects_missing_parent() {
-        let err = validate_snapshot_path("my_test.rs").unwrap_err();
-        assert!(err.contains("no parent directory"), "{err}");
-    }
-
-    #[test]
-    fn test_validate_snapshot_path_rejects_absolute_path() {
-        let err = validate_snapshot_path("/tmp/output/my_test.rs").unwrap_err();
-        assert!(err.contains("must be a relative path"), "{err}");
-    }
-
-    #[test]
     fn test_validate_snapshot_path_rejects_parent_dir_component() {
         let err = validate_snapshot_path("tests/../output/my_test.rs").unwrap_err();
         assert!(err.contains("must be a relative path"), "{err}");

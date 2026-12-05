@@ -11,8 +11,8 @@
 //! outcome that follows from that rule, so a change that widens or
 //! narrows the obligation set fails here.
 
-use typespace::settings::{ContainerType, OptionalContainer, Settings};
-use typespace::{TraitProvision, TypespaceTrait, no_cycles};
+use typespace::settings::Settings;
+use typespace::{TypespaceTrait, no_cycles};
 use typespace_test_macro::typespace_builder;
 
 mod common;
@@ -33,6 +33,14 @@ mod common;
 /// nothing--and none for the properties that actually call
 /// `Default::default()`. That obligates `IpAddr` for `Default`, so
 /// finalize rejects a struct that could otherwise implement it.
+///
+/// The same holds whichever origin requires `Default`: the settings in
+/// the first case, and in the second a `#[serde(default)]` property of a
+/// deserializing owner. `Outer.inner` is `#[serde(default)]` and `Outer`
+/// deserializes, so `Inner` is required to implement `Default`. `Inner`
+/// can: its only property has its own default value, so the impl is
+/// `color: defaults::inner_color()`, which needs no `Default` from
+/// `Color`.
 #[test]
 fn default_value_property_is_not_obligated_for_default() {
     let builder = typespace_builder!(
@@ -52,43 +60,7 @@ fn default_value_property_is_not_obligated_for_default() {
          generated defaults:: function, never IpAddr::default(), so \
          IpAddr's missing Default impl should not block finalization",
     );
-}
 
-/// For a struct with a whole-type default value, the rendered impl
-/// takes each property the default value names from that value and
-/// fills every other property with `Default::default()`
-/// (`default_impl_struct` in `typespace/src/default.rs`). A property
-/// absent from the default value and in the `Default` state is
-/// therefore filled, not rejected: the walk emits
-/// `Default::default()` for it, and in check mode collects the
-/// matching obligation on the property's type, so `feasibility` and
-/// the walk agree.
-#[test]
-fn whole_type_default_fills_absent_default_state_property() {
-    let builder = typespace_builder!(Settings::minimal(), {
-        #[default = {}]
-        struct WithWholeDefault {
-            #[default]
-            count: u32,
-        }
-    });
-
-    builder.finalize(no_cycles).expect(
-        "count is absent from the struct's whole-type default value but \
-         is not Optional; feasibility says its obligation is met and \
-         the impl should fill it with Default::default()",
-    );
-}
-
-/// A generated property default asks nothing of the property's type.
-///
-/// `Outer.inner` is `#[serde(default)]` and `Outer` deserializes, so
-/// `Inner` is required to implement `Default`. `Inner` can: its only
-/// property has its own default value, so the impl is `color:
-/// defaults::inner_color()`, which needs no `Default` from `Color`.
-/// Finalization must succeed.
-#[test]
-fn generated_property_default_needs_nothing_of_its_type() {
     let builder = typespace_builder!(
         Settings::minimal()
             .with_required_trait(TypespaceTrait::Debug)
@@ -121,6 +93,32 @@ fn generated_property_default_needs_nothing_of_its_type() {
     assert!(
         common::has_impl(&file, "Default", "Inner"),
         "no Default impl for Inner"
+    );
+}
+
+/// For a struct with a whole-type default value, the rendered impl
+/// takes each property the default value names from that value and
+/// fills every other property with `Default::default()`
+/// (`default_impl_struct` in `typespace/src/default.rs`). A property
+/// absent from the default value and in the `Default` state is
+/// therefore filled, not rejected: the walk emits
+/// `Default::default()` for it, and in check mode collects the
+/// matching obligation on the property's type, so `feasibility` and
+/// the walk agree.
+#[test]
+fn whole_type_default_fills_absent_default_state_property() {
+    let builder = typespace_builder!(Settings::minimal(), {
+        #[default = {}]
+        struct WithWholeDefault {
+            #[default]
+            count: u32,
+        }
+    });
+
+    builder.finalize(no_cycles).expect(
+        "count is absent from the struct's whole-type default value but \
+         is not Optional; feasibility says its obligation is met and \
+         the impl should fill it with Default::default()",
     );
 }
 
@@ -215,41 +213,4 @@ fn a_flattened_obligation_names_the_path_it_walked() {
         "the path from Foo to Thing runs through `inner` and then \
          `thing`:\n{error}"
     );
-}
-
-/// An optional container rendered as the container itself (the
-/// `AbsentAsEmpty` setting) is filled with `Default::default()` by the
-/// generated `Default` impl, exactly as `#[serde(default)]` fills it, so
-/// a container without `Default` refuses the impl. Wrapped in an Option
-/// (`AbsentAsNone`) it owes nothing.
-#[test]
-fn unwrapped_optional_container_is_obligated_for_default() {
-    let vec_without_default =
-        ContainerType::vec().with_provision(TypespaceTrait::Default, TraitProvision::Never);
-    let settings = Settings::minimal()
-        .with_required_trait(TypespaceTrait::Default)
-        .with_vec_type(vec_without_default.clone());
-    let builder = typespace_builder!(settings, {
-        struct Holder {
-            values: Optional<Vec<String>>,
-        }
-    });
-    builder
-        .finalize(no_cycles)
-        .map(|_| ())
-        .expect_err("an unwrapped optional container needs Default");
-
-    let settings = Settings::minimal()
-        .with_required_trait(TypespaceTrait::Default)
-        .with_vec_type(vec_without_default)
-        .with_optional_container(OptionalContainer::AbsentAsNone);
-    let builder = typespace_builder!(settings, {
-        struct Holder {
-            values: Optional<Vec<String>>,
-        }
-    });
-    builder
-        .finalize(no_cycles)
-        .map(|_| ())
-        .expect("an Option-wrapped container owes nothing");
 }

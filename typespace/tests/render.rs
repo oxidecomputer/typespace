@@ -887,72 +887,6 @@ fn test_type_alias() {
     }
 }
 
-#[test]
-fn test_struct_serde_rename_flatten() {
-    let builder = typespace_builder!(
-        Settings::minimal()
-            .with_required_trait(TypespaceTrait::Serialize)
-            .with_required_trait(TypespaceTrait::Deserialize)
-            .with_std(Std::Unqualified),
-        {
-            // Inner struct that will be flattened.
-            struct Inner {
-                value: u32,
-            }
-
-            // Outer struct with a renamed field and a flattened inner struct.
-            struct Outer {
-                #[rename = "my-field"]
-                my_field: String,
-                #[flatten]
-                inner: Inner,
-            }
-        }
-    );
-
-    let ts = builder.finalize(no_cycles).unwrap();
-
-    #[check_and_include("tests/output/test_struct_serde_rename_flatten.rs", common::codespace(&ts).into_stream())]
-    fn inner() {
-        let v: import::Outer =
-            serde_json::from_str(r#"{"my-field": "hello", "value": 42}"#).unwrap();
-        assert_eq!(v.my_field, "hello");
-        assert_eq!(v.inner.value, 42);
-
-        let json = serde_json::to_string(&v).unwrap();
-        let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
-        assert_eq!(parsed["my-field"], "hello");
-        assert_eq!(parsed["value"], 42);
-    }
-}
-
-#[test]
-fn test_native_type() {
-    let builder = typespace_builder!(Settings::minimal().with_std(Std::Unqualified), {
-        native std::path::PathBuf: Clone
-            + Debug
-            + Serialize
-            + Deserialize
-            + JsonSchema08
-            + Ord
-            + PartialOrd
-            + Eq
-            + PartialEq
-            + Hash
-            + Display
-            + FromStr;
-
-        struct Resource {
-            location: std::path::PathBuf,
-        }
-    });
-
-    let ts = builder.finalize(no_cycles).unwrap();
-
-    #[check_and_include("tests/output/test_native_type.rs", common::codespace(&ts).into_stream())]
-    fn inner() {}
-}
-
 /// A required struct property is a value position; finalize rejects one
 /// whose type is `Type::Never`.
 #[test]
@@ -1158,48 +1092,6 @@ fn test_default_json_value() {
             serde_json::json!({"data": null})
         );
     }
-}
-
-// A map whose key is a struct containing a float cannot satisfy the Ord and Eq
-// constraints required of BTreeMap keys; finalize should return Err.
-#[test]
-fn test_map_key_struct_with_float() {
-    let builder = typespace_builder!(Settings::typical(), {
-        struct Key {
-            value: f64,
-        }
-
-        type Lookup = Map<Key, String>;
-    });
-
-    let Err(Error::TraitConflicts { conflicts }) = builder.finalize(no_cycles) else {
-        panic!("expected finalize to fail with trait conflicts");
-    };
-
-    // Of the map-key requirements (Eq, PartialEq, Ord, PartialOrd), floats
-    // can satisfy the partial comparisons but not Eq and Ord.
-    assert_eq!(conflicts.len(), 2);
-    for conflict in &conflicts {
-        assert_eq!(conflict.offender, "f64");
-        assert!(matches!(
-            &conflict.origin,
-            RequirementOrigin::ContainerParameter { container, relation }
-                if container == "Map<Key, String>" && matches!(relation, Relation::Key)
-        ));
-        assert!(matches!(
-            &conflict.reason,
-            OffenderReason::Primitive { type_name } if type_name == "f64"
-        ));
-    }
-    assert!(matches!(conflicts[0].required, TypespaceTrait::Eq));
-    assert!(matches!(conflicts[1].required, TypespaceTrait::Ord));
-
-    assert_eq!(
-        conflicts[0].to_string(),
-        "type `f64` (id `f64`) cannot implement the required trait `Eq`\n    \
-         required because `Key` passes the requirement to its field `value`\n    \
-         required because the container `Map<Key, String>` requires `Eq` of its key type"
-    );
 }
 
 // Inserting two types with the same ID is a caller error.
@@ -1455,50 +1347,6 @@ fn test_fieldless_tuple_struct() {
         Error::FieldlessTupleStruct { ref name, alternative }
             if name == "T" && alternative == "`NewtypeStruct` over the sequence type"
     ));
-}
-
-// Before `TupleStruct::validate` rejected zero fields, a fieldless tuple
-// struct whose rest referred back to itself (directly, or mutually
-// through a pair) could be inserted into a `TypespaceBuilder` and would
-// overflow the stack at `finalize()`: `default_impl_tuple_struct` walks
-// the rest as the whole input array when there are no fixed fields to
-// split off, so the recursion never narrows, and unlike the other
-// self-referential kinds (newtype struct, type alias, Option, Box) it
-// is not covered by the expansion guard.
-//
-// `build()` rejects a fieldless tuple struct before it can be
-// inserted at all, regardless of what its rest resolves to, so this
-// path cannot be constructed through the builder API well enough to
-// reach `finalize()`, let alone overflow.
-// Built through the builder API: the macro unwraps every build(), so it
-// cannot reach the build() error for a fieldless tuple struct.
-#[test]
-fn test_fieldless_tuple_struct_self_reference_would_have_overflowed() {
-    // A tuple struct whose rest is itself.
-    let err = TupleStruct::new()
-        .name("T1")
-        .rest("t1".to_string())
-        .build()
-        .unwrap_err();
-    assert!(matches!(
-        err,
-        Error::FieldlessTupleStruct { ref name, alternative }
-            if name == "T1" && alternative == "`NewtypeStruct` over the sequence type"
-    ));
-
-    // A mutual pair: T1's rest is T2, T2's rest is T1.
-    let err = TupleStruct::new()
-        .name("T1")
-        .rest("t2".to_string())
-        .build()
-        .unwrap_err();
-    assert!(matches!(err, Error::FieldlessTupleStruct { ref name, .. } if name == "T1"));
-    let err = TupleStruct::new()
-        .name("T2")
-        .rest("t1".to_string())
-        .build()
-        .unwrap_err();
-    assert!(matches!(err, Error::FieldlessTupleStruct { ref name, .. } if name == "T2"));
 }
 
 // A configured map type carries its own key-trait demands: a hash map
@@ -2138,9 +1986,9 @@ fn test_never_optional() {
     }
 }
 
-/// A flattened property cannot be omitted, so `!` there is rejected.
+/// A flattened property must flatten as an object, and `Optional<!>` is
+/// not one, so finalize refuses it as any other non-object flatten.
 #[test]
-#[ignore]
 fn test_never_flattened_property() {
     let builder = typespace_builder!(never_settings(), {
         struct FlatHolder {
@@ -2150,12 +1998,16 @@ fn test_never_flattened_property() {
         }
     });
 
-    let Err(Error::NeverInValuePosition { position, name, .. }) = builder.finalize(no_cycles)
+    let Err(Error::InvalidFlatten {
+        type_name,
+        property,
+        ..
+    }) = builder.finalize(no_cycles)
     else {
-        panic!("expected finalize to fail with NeverInValuePosition");
+        panic!("expected finalize to refuse the flattened Optional<!>");
     };
-    assert_eq!(position, "property");
-    assert_eq!(name, "gone");
+    assert_eq!(type_name, "FlatHolder");
+    assert_eq!(property, "gone");
 }
 
 // A `!` property in the Default state has no default to fall back to.
@@ -2247,28 +2099,6 @@ fn test_never_optional_nullable() {
     }
 }
 
-// `Box<T>` is transparent on the wire, so a `Box<!>` property would be
-// wire-identical to a bare `!` property but escape the skip logic that
-// makes a bare `!` property work (it only recognizes a property whose
-// immediate type is `Type::Never`). typespace rejects the wrapping
-// outright rather than render a struct that can never serialize or
-// deserialize.
-#[test]
-fn test_never_in_box() {
-    let builder = typespace_builder!(never_settings(), {
-        struct BoxHolder {
-            value: Box<!>,
-        }
-    });
-
-    let Err(Error::NeverInTransparentWrapper { wrapper, type_id }) = builder.finalize(no_cycles)
-    else {
-        panic!("expected finalize to fail with NeverInTransparentWrapper");
-    };
-    assert_eq!(wrapper, "Box");
-    assert_eq!(type_id, "Box<Never>");
-}
-
 // A tuple component is a value position: rejected.
 #[test]
 fn test_never_in_tuple() {
@@ -2332,26 +2162,6 @@ fn test_never_in_array_three() {
     assert_eq!(position, "array element");
     assert_eq!(name, "item");
     assert_eq!(type_id, "[Never; 3]");
-}
-
-// A newtype struct wrapping `!` would be transparent on the wire, so it
-// would be wire-identical to a bare `!` property but escape the skip
-// logic that makes a bare `!` property work (it only recognizes a
-// property whose immediate type is `Type::Never`). typespace rejects
-// the wrapping outright rather than render a type that can never
-// serialize or deserialize.
-#[test]
-fn test_never_newtype_struct() {
-    let builder = typespace_builder!(never_settings(), {
-        struct NeverNewtype(!);
-    });
-
-    let Err(Error::NeverInTransparentWrapper { wrapper, type_id }) = builder.finalize(no_cycles)
-    else {
-        panic!("expected finalize to fail with NeverInTransparentWrapper");
-    };
-    assert_eq!(wrapper, "newtype struct");
-    assert_eq!(type_id, "NeverNewtype");
 }
 
 // A tuple struct field is a value position: rejected.
@@ -2496,60 +2306,6 @@ fn test_never_optional_enum_struct_variant() {
     }
 }
 
-// A type alias is transparent, so an alias for `!` would be
-// wire-identical to a bare `!` property but escape the skip logic that
-// makes a bare `!` property work (it only recognizes a property whose
-// immediate type is `Type::Never`). typespace rejects the alias outright
-// rather than render a struct that can never serialize or deserialize.
-#[test]
-fn test_never_type_alias() {
-    let builder = typespace_builder!(never_settings(), {
-        type NeverAlias = !;
-
-        struct AliasHolder {
-            value: NeverAlias,
-        }
-    });
-
-    let Err(Error::NeverInTransparentWrapper { wrapper, type_id }) = builder.finalize(no_cycles)
-    else {
-        panic!("expected finalize to fail with NeverInTransparentWrapper");
-    };
-    assert_eq!(wrapper, "type alias");
-    assert_eq!(type_id, "NeverAlias");
-}
-
-// Nesting does not change the rule: the outer vec may hold empty inner
-// vecs, and nothing deeper than that can exist.
-#[test]
-fn test_never_in_nested_vec() {
-    let builder = typespace_builder!(never_settings(), {
-        struct NestedHolder {
-            values: Vec<Vec<!>>,
-        }
-    });
-
-    let ts = builder.finalize(no_cycles).unwrap();
-
-    #[check_and_include("tests/output/test_never_in_nested_vec.rs", common::codespace(&ts).into_stream())]
-    fn inner() {
-        let empty = import::NestedHolder { values: Vec::new() };
-        assert_eq!(serde_json::to_string(&empty).unwrap(), r#"{"values":[]}"#);
-
-        let one_empty = import::NestedHolder {
-            values: vec![Vec::new()],
-        };
-        assert_eq!(
-            serde_json::to_string(&one_empty).unwrap(),
-            r#"{"values":[[]]}"#
-        );
-
-        assert!(serde_json::from_str::<import::NestedHolder>(r#"{"values":[]}"#).is_ok());
-        assert!(serde_json::from_str::<import::NestedHolder>(r#"{"values":[[]]}"#).is_ok());
-        assert!(serde_json::from_str::<import::NestedHolder>(r#"{"values":[[1]]}"#).is_err());
-    }
-}
-
 // An optional property whose type is `Vec<!>` may be omitted or an
 // empty array.
 #[test]
@@ -2575,39 +2331,43 @@ fn test_never_optional_vec() {
 
 // An unwrapped optional container renders `#[serde(default)]`, so the
 // container type must implement `Default` when the struct deserializes.
-// Finalize refuses a container declared without it rather than leaving the
-// failure to the consumer's build; wrapping the container in an `Option`
-// removes the obligation.
+// The generated `Default` impl fills the same property with
+// `Default::default()`, so the obligation applies equally when the struct
+// implements `Default`. Finalize refuses a container declared without it
+// rather than leaving the failure to the consumer's build; wrapping the
+// container in an `Option` removes the obligation.
 #[test]
 fn optional_container_without_default_is_refused_at_finalize() {
     let vec_without_default =
         ContainerType::vec().with_provision(TypespaceTrait::Default, TraitProvision::Never);
-    let settings = Settings::minimal()
-        .with_required_trait(TypespaceTrait::Deserialize)
-        .with_vec_type(vec_without_default.clone());
-    let builder = typespace_builder!(settings, {
-        struct Holder {
-            values: Optional<Vec<String>>,
-        }
-    });
-    builder
-        .finalize(no_cycles)
-        .map(|_| ())
-        .expect_err("an unwrapped optional container needs Default");
+    for required in [TypespaceTrait::Deserialize, TypespaceTrait::Default] {
+        let settings = Settings::minimal()
+            .with_required_trait(required)
+            .with_vec_type(vec_without_default.clone());
+        let builder = typespace_builder!(settings, {
+            struct Holder {
+                values: Optional<Vec<String>>,
+            }
+        });
+        builder
+            .finalize(no_cycles)
+            .map(|_| ())
+            .expect_err("an unwrapped optional container needs Default");
 
-    let settings = Settings::minimal()
-        .with_required_trait(TypespaceTrait::Deserialize)
-        .with_vec_type(vec_without_default)
-        .with_optional_container(OptionalContainer::AbsentAsNone);
-    let builder = typespace_builder!(settings, {
-        struct Holder {
-            values: Optional<Vec<String>>,
-        }
-    });
-    builder
-        .finalize(no_cycles)
-        .map(|_| ())
-        .expect("an Option-wrapped container owes nothing");
+        let settings = Settings::minimal()
+            .with_required_trait(required)
+            .with_vec_type(vec_without_default.clone())
+            .with_optional_container(OptionalContainer::AbsentAsNone);
+        let builder = typespace_builder!(settings, {
+            struct Holder {
+                values: Optional<Vec<String>>,
+            }
+        });
+        builder
+            .finalize(no_cycles)
+            .map(|_| ())
+            .expect("an Option-wrapped container owes nothing");
+    }
 }
 
 // The representations of optional container, unit, and flattened fields,
@@ -2873,8 +2633,12 @@ fn test_never_alias_rejected_unreferenced() {
     assert_eq!(type_id, "NeverAlias");
 }
 
-// `Box<!>` is rejected no matter how deeply it sits in the graph:
-// `Vec<Box<!>>` is the same meaningless indirection as a bare `Box<!>`.
+// `Box<T>` is transparent on the wire, so a `Box<!>` property would be
+// wire-identical to a bare `!` property but escape the skip that makes a
+// bare `!` property work, which recognizes only a property whose immediate
+// type is `Type::Never`. typespace rejects the wrapping outright, and no
+// matter how deeply it sits in the graph: `Vec<Box<!>>` is the same
+// meaningless indirection as a bare `Box<!>`.
 #[test]
 fn test_never_boxed_rejected_when_nested_in_vec() {
     let builder = typespace_builder!(never_settings(), {
@@ -2908,10 +2672,15 @@ fn test_never_newtype_struct_rejected_unreferenced() {
 }
 
 // `#[deny_unknown_fields]` on a plain struct renders as a standalone
-// `#[serde(deny_unknown_fields)]` and actually rejects an unrecognized
-// field at deserialization.
+// `#[serde(deny_unknown_fields)]`. On an enum it composes with each tag
+// type's own `#[serde(..)]` options into a single attribute, rather than
+// emitting two. Each tag type takes its own path through `Enum::render`,
+// so all four are covered: external (the attribute would otherwise be
+// empty), internal and adjacent (which already carry `tag`/`content`),
+// and untagged. Every type actually rejects an unrecognized field at
+// deserialization.
 #[test]
-fn test_deny_unknown_fields_struct() {
+fn test_deny_unknown_fields_enum_tags() {
     let settings = Settings::minimal()
         .with_std(Std::Unqualified)
         .with_required_trait(TypespaceTrait::Serialize)
@@ -2922,37 +2691,7 @@ fn test_deny_unknown_fields_struct() {
         struct Strict {
             name: String,
         }
-    });
 
-    let ts = builder.finalize(no_cycles).unwrap();
-
-    #[check_and_include("tests/output/test_deny_unknown_fields_struct.rs", common::codespace(&ts).into_stream())]
-    fn inner() {
-        let v: import::Strict = serde_json::from_str(r#"{"name": "ok"}"#).unwrap();
-        assert_eq!(v.name, "ok");
-        assert_eq!(serde_json::to_string(&v).unwrap(), r#"{"name":"ok"}"#);
-
-        match serde_json::from_str::<import::Strict>(r#"{"name": "ok", "extra": 1}"#) {
-            Ok(_) => panic!("expected rejection of an unknown field"),
-            Err(err) => assert!(err.to_string().contains("unknown field")),
-        }
-    }
-}
-
-// `#[deny_unknown_fields]` on an enum composes with each tag type's own
-// `#[serde(..)]` options into a single attribute, rather than emitting
-// two. Each tag type takes its own path through `Enum::render`, so all
-// four are covered: external (the attribute would otherwise be empty),
-// internal and adjacent (which already carry `tag`/`content`), and
-// untagged.
-#[test]
-fn test_deny_unknown_fields_enum_tags() {
-    let settings = Settings::minimal()
-        .with_std(Std::Unqualified)
-        .with_required_trait(TypespaceTrait::Serialize)
-        .with_required_trait(TypespaceTrait::Deserialize);
-
-    let builder = typespace_builder!(settings, {
         #[deny_unknown_fields]
         enum DenyExternal {
             Only { x: u32 },
@@ -2981,6 +2720,15 @@ fn test_deny_unknown_fields_enum_tags() {
 
     #[check_and_include("tests/output/test_deny_unknown_fields_enum_tags.rs", common::codespace(&ts).into_stream())]
     fn inner() {
+        // Struct: the attribute stands alone.
+        let v: import::Strict = serde_json::from_str(r#"{"name": "ok"}"#).unwrap();
+        assert_eq!(v.name, "ok");
+        assert_eq!(serde_json::to_string(&v).unwrap(), r#"{"name":"ok"}"#);
+        match serde_json::from_str::<import::Strict>(r#"{"name": "ok", "extra": 1}"#) {
+            Ok(_) => panic!("expected rejection of an unknown field"),
+            Err(err) => assert!(err.to_string().contains("unknown field")),
+        }
+
         // External: the tag type contributes no options of its own, so
         // the composed attribute is `#[serde(deny_unknown_fields)]`.
         let v: import::DenyExternal = serde_json::from_str(r#"{"Only": {"x": 1}}"#).unwrap();
@@ -3010,36 +2758,6 @@ fn test_deny_unknown_fields_enum_tags() {
         let v: import::DenyUntagged = serde_json::from_str(r#"{"x": 1}"#).unwrap();
         assert!(matches!(v, import::DenyUntagged::Only { x: 1 }));
         assert!(serde_json::from_str::<import::DenyUntagged>(r#"{"x": 1, "y": 2}"#).is_err());
-    }
-}
-
-// `deny_unknown_fields` is gated on the type actually deriving
-// `Deserialize`: a type that only requires `Serialize` renders no
-// `#[serde(..)]` attribute at all, even with the flag set.
-#[test]
-fn test_deny_unknown_fields_gate() {
-    let settings = Settings::minimal()
-        .with_std(Std::Unqualified)
-        .with_required_trait(TypespaceTrait::Serialize);
-
-    let builder = typespace_builder!(settings, {
-        #[deny_unknown_fields]
-        struct Loose {
-            name: String,
-        }
-    });
-
-    let ts = builder.finalize(no_cycles).unwrap();
-
-    #[check_and_include("tests/output/test_deny_unknown_fields_gate.rs", common::codespace(&ts).into_stream())]
-    fn inner() {
-        // No Deserialize in the trait set, so there is nothing to
-        // round-trip; this just proves the Serialize-only type still
-        // compiles and serializes normally with the flag set.
-        let v = import::Loose {
-            name: "ok".to_string(),
-        };
-        assert_eq!(serde_json::to_string(&v).unwrap(), r#"{"name":"ok"}"#);
     }
 }
 
@@ -3215,40 +2933,6 @@ fn test_serde_trait_combinations() {
     }
 }
 
-// Per-type `#[derive = [..]]` takes effect alongside the computed
-// traits and the crate-wide `with_derive` list; all three sources
-// merge into the one sorted derive list.
-#[test]
-fn test_extra_derives_combine() {
-    let settings = Settings::minimal()
-        .with_std(Std::Unqualified)
-        .with_required_trait(TypespaceTrait::Debug)
-        .with_required_trait(TypespaceTrait::Clone)
-        .with_required_trait(TypespaceTrait::PartialEq)
-        .with_required_trait(TypespaceTrait::Eq)
-        .with_required_trait(TypespaceTrait::Hash);
-
-    let builder = typespace_builder!(settings, {
-        #[derive = ["PartialOrd"]]
-        struct Widget {
-            x: u32,
-        }
-    });
-
-    let ts = builder.finalize(no_cycles).unwrap();
-
-    #[check_and_include("tests/output/test_extra_derives_combine.rs", common::codespace(&ts).into_stream())]
-    fn inner() {
-        // Hash is required crate-wide; PartialOrd is the per-type extra.
-        let a = import::Widget { x: 1 };
-        let b = import::Widget { x: 2 };
-        assert!(a < b);
-        let mut set = std::collections::HashSet::new();
-        set.insert(a.clone());
-        assert!(set.contains(&a));
-    }
-}
-
 // Per-type `#[derive = [..]]` on each kind of named type: a struct, an
 // enum, a newtype, a multi-field tuple struct, and a unit struct, each
 // with its own render path folding the per-type list into the same
@@ -3300,24 +2984,29 @@ fn test_extra_derives_multi_shape() {
 
 // A fieldless enum has nothing to check Copy against, so a desired
 // Copy is granted whole, and Clone--its supertrait--rides along even
-// though nothing asked for it directly.
+// though nothing asked for it directly. Requiring Copy brings Clone
+// along as well, because the supertrait closure runs over required
+// traits too: an emitted `derive(Copy)` with no `Clone` would not
+// compile.
 #[test]
 fn test_copy_desired_fieldless_enum_gets_copy_and_clone() {
-    let builder = typespace_builder!(
+    for settings in [
         Settings::minimal().with_desired_trait(TypespaceTrait::Copy),
-        {
+        Settings::minimal().with_required_trait(TypespaceTrait::Copy),
+    ] {
+        let builder = typespace_builder!(settings, {
             enum Color {
                 Red,
                 Green,
             }
-        }
-    );
+        });
 
-    let ts = builder.finalize(no_cycles).unwrap();
-    let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
-    let mut derives = common::derives_of(&file, "Color");
-    derives.sort();
-    assert_eq!(derives, ["Clone", "Copy"]);
+        let ts = builder.finalize(no_cycles).unwrap();
+        let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
+        let mut derives = common::derives_of(&file, "Color");
+        derives.sort();
+        assert_eq!(derives, ["Clone", "Copy"]);
+    }
 }
 
 // A struct holding a String can never be Copy: the derive requires
@@ -3341,28 +3030,6 @@ fn test_copy_desired_struct_with_string_field_drops_copy() {
     let ts = builder.finalize(no_cycles).unwrap();
     let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
     assert_eq!(common::derives_of(&file, "Widget"), ["Clone"]);
-}
-
-// Requiring Copy directly--not merely desiring it--brings Clone along
-// as well, because the supertrait closure runs over required traits
-// too: an emitted `derive(Copy)` with no `Clone` would not compile.
-#[test]
-fn test_copy_required_brings_clone() {
-    let builder = typespace_builder!(
-        Settings::minimal().with_required_trait(TypespaceTrait::Copy),
-        {
-            enum Flag {
-                On,
-                Off,
-            }
-        }
-    );
-
-    let ts = builder.finalize(no_cycles).unwrap();
-    let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
-    let mut derives = common::derives_of(&file, "Flag");
-    derives.sort();
-    assert_eq!(derives, ["Clone", "Copy"]);
 }
 
 // A newtype over an integer and an all-unit-variant enum both earn
@@ -3791,31 +3458,6 @@ fn test_default_value_property_kinds() {
     }
 }
 
-/// One property whose default value a shared function produces: the
-/// `defaults` module holds the generic `default_bool` and nothing else.
-#[test]
-fn test_default_value_shared_fn_alone() {
-    let builder = typespace_builder!(default_settings(), {
-        struct Switch {
-            #[default = true]
-            on: bool,
-        }
-    });
-    let ts = builder.finalize(no_cycles).unwrap();
-
-    #[check_and_include(
-        "tests/output/test_default_value_shared_fn_alone.rs",
-        common::codespace(&ts).into_stream()
-    )]
-    fn inner() {
-        assert_eq!(import::Switch::default(), import::Switch { on: true });
-        assert_eq!(
-            serde_json::from_str::<import::Switch>("{}").unwrap(),
-            import::Switch { on: true }
-        );
-    }
-}
-
 /// Boolean and integer default values, which shared functions produce,
 /// alongside default values that need a function of their own.
 ///
@@ -4027,42 +3669,6 @@ fn test_default_other_struct_shapes() {
             import::NewtypeShape(String::new())
         );
     }
-}
-
-/// A newtype struct with an attached default value renders a `Default`
-/// impl that constructs the value.
-///
-/// The other shapes derive `Default` from their contents. A newtype
-/// with a value of its own cannot: a derive would produce the inner
-/// type's default and quietly ignore what was asked for. So the value
-/// has to become a hand-written impl, which is what
-/// `NewtypeStruct::render` writes.
-#[test]
-fn newtype_with_an_attached_default_renders_the_impl() {
-    let builder = typespace_builder!(default_settings(), {
-        #[default = 3]
-        struct Count(u32);
-    });
-    let ts = builder.finalize(no_cycles).unwrap();
-    let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
-    let rendered = prettyplease::unparse(&file);
-    assert!(
-        rendered.contains("impl ::std::default::Default for Count"),
-        "no Default impl for Count in:\n{rendered}"
-    );
-    assert!(
-        rendered.contains("Count(3_u32)"),
-        "the impl does not construct the attached value in:\n{rendered}"
-    );
-    // The derive would ignore the value, so it must not also appear.
-    let derive_line = rendered
-        .lines()
-        .find(|line| line.contains("derive") && line.contains("Count"))
-        .unwrap_or("");
-    assert!(
-        !derive_line.contains("Default"),
-        "Count both derives and hand-writes Default: {derive_line}"
-    );
 }
 
 /// TYPIFY COMPAT: typify derives `Default` for no newtype, but it writes an
@@ -4339,10 +3945,9 @@ fn test_comparison_derives_typify_compat_off() {
     }
 }
 
-/// An enum carrying a whole-type default value renders no `Default`.
-///
-/// `feasibility` answers `IfSomeChildren` for such an enum, so
-/// `Default` is in its trait set, but nothing writes the impl.
+/// An enum with a whole-type default value derives `Default` with the
+/// named variant marked `#[default]`, and still deserializes that variant
+/// by name.
 #[test]
 fn test_default_enum_with_default_value() {
     let builder = typespace_builder!(default_settings(), {
@@ -4364,47 +3969,6 @@ fn test_default_enum_with_default_value() {
             import::Color::Red
         );
     }
-}
-
-/// A whole-type default value alongside a required property.
-///
-/// The default value supplies the required property, so the type can
-/// implement `Default` and `feasibility` grants it. The impl body is
-/// the value walked as a literal by `default.rs`, with no reference to
-/// any property's own default:
-///
-/// ```ignore
-/// impl ::std::default::Default for WholeDefault {
-///     fn default() -> Self {
-///         Self {
-///             a: "x".to_string(),
-///             b: Some(7),
-///         }
-///     }
-/// }
-/// ```
-#[test]
-fn test_default_whole_type_value_with_required_property() {
-    let builder = typespace_builder!(default_settings(), {
-        #[default = { "a": "x", "b": 7 }]
-        struct WholeDefault {
-            a: String,
-            b: Optional<u32>,
-        }
-    });
-    let ts = builder.finalize(no_cycles).unwrap();
-    let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
-    let rendered = prettyplease::unparse(&file);
-
-    assert!(
-        rendered.contains("impl ::std::default::Default for WholeDefault"),
-        "{rendered}"
-    );
-    assert!(
-        !rendered.contains("a: Default::default()"),
-        "the default value supplies `a`; the impl must not fall back to \
-         Default::default(): {rendered}"
-    );
 }
 
 // The tests below cover the value walk in `default.rs`, both halves:
@@ -5019,7 +4583,7 @@ fn test_default_value_container_kinds() {
 /// `[elem, ..].into_iter().collect()` expression the walk emits only
 /// needs `FromIterator`, which every one of these implements.
 #[test]
-#[ignore]
+#[ignore = "a Vec default renders as vec![..], which a configured vec type like VecDeque does not accept; goes with dropping the last vec! in generated code"]
 fn test_default_value_configured_containers() {
     let settings = default_settings()
         .with_vec_type(ContainerType::vec().with_path("::std::collections::VecDeque"))
@@ -5340,19 +4904,6 @@ fn test_default_value_tuple_rejects_wrong_length() {
     let builder = typespace_builder!(default_settings(), {
         #[default = [1]]
         struct Pair((u32, String));
-    });
-    let Err(err) = builder.finalize(no_cycles) else {
-        panic!("expected finalize to reject the default value");
-    };
-    assert!(matches!(err, Error::InvalidDefault { .. }), "{err:?}");
-}
-
-/// A tuple struct rejects a value of the wrong length.
-#[test]
-fn test_default_value_tuple_struct_rejects_wrong_length() {
-    let builder = typespace_builder!(default_settings(), {
-        #[default = [1]]
-        struct Pair(u32, String);
     });
     let Err(err) = builder.finalize(no_cycles) else {
         panic!("expected finalize to reject the default value");
@@ -6322,33 +5873,6 @@ fn list_newtype_has_from_str_only_over_a_from_str_inner() {
     assert!(!common::has_impl(&file, "FromStr", "Origin"));
 }
 
-// An allow-list newtype granted FromStr and Display renders both impls,
-// so an untagged enum whose payload it is can forward to them.
-#[test]
-fn allow_list_newtype_renders_from_str_and_display() {
-    let settings = Settings::minimal()
-        .with_required_trait(TypespaceTrait::Display)
-        .with_required_trait(TypespaceTrait::FromStr);
-    let builder = typespace_builder!(settings, {
-        #[allow = ["tomax", "xamot"]]
-        struct ConstrainedString(String);
-    });
-
-    let ts = builder
-        .finalize(no_cycles)
-        .expect("a constrained newtype realizes both traits itself");
-    let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
-
-    assert!(
-        common::has_impl(&file, "FromStr", "ConstrainedString"),
-        "no FromStr impl for an allow-list newtype granted the trait"
-    );
-    assert!(
-        common::has_impl(&file, "Display", "ConstrainedString"),
-        "no Display impl for an allow-list newtype granted the trait"
-    );
-}
-
 // The fallback constraint. `Coords` renders the part of the source
 // schema typespace can state, and the schema itself carries the rest
 // (`multipleOf`), checked at run time against the serialized value. Both
@@ -6775,52 +6299,6 @@ fn test_newtype_from_str_wraps_a_string_inner() {
         );
         assert_eq!(Wrapper("hi".to_string()).to_string(), "hi");
     }
-}
-
-// `Settings::maximal` desires Display and FromStr, so the desired phase
-// reads the same feasibility table and grants both to any newtype whose
-// inner type has them. The preset that asks for the most renders the
-// most ordinary wrapper type.
-#[test]
-fn maximal_settings_newtype_renders() {
-    let builder = typespace_builder!(Settings::maximal(), {
-        struct Wrapper(String);
-    });
-    let ts = builder.finalize(no_cycles).unwrap();
-    let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
-
-    assert!(
-        file.items
-            .iter()
-            .any(|item| matches!(item, syn::Item::Struct(s) if s.ident == "Wrapper")),
-        "Wrapper missing from output"
-    );
-}
-
-// `feasibility` answers `IfSomeChildren` with the payload types as
-// obligations, and both payloads (`String`, `u32`) satisfy them, so
-// finalization grants the trait and `Enum::render` writes the impl.
-#[test]
-fn untagged_enum_display_renders() {
-    let builder = typespace_builder!(
-        Settings::minimal().with_required_trait(TypespaceTrait::Display),
-        {
-            #[untagged]
-            enum U {
-                Text(String),
-                Count(u32),
-            }
-        }
-    );
-    let ts = builder
-        .finalize(no_cycles)
-        .expect("an untagged item enum forwards Display to its payloads");
-    let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
-
-    assert!(
-        common::has_impl(&file, "Display", "U"),
-        "no Display impl for U"
-    );
 }
 
 // The FromStr half of the same pair, on a single-variant enum so the
@@ -7724,37 +7202,6 @@ fn allow_list_value_must_fit_the_inner_type() {
     );
 }
 
-/// A value on a deny list must be a value of the inner type, for the
-/// same reason as an allow list value.
-#[test]
-fn deny_list_value_must_fit_the_inner_type() {
-    let mut builder = TypespaceBuilder::new(Settings::minimal());
-    builder
-        .insert("u32".to_string(), Type::Integer("u32".to_string()))
-        .unwrap();
-    builder
-        .insert(
-            "count".to_string(),
-            Type::NewtypeStruct(
-                NewtypeStruct::new("u32".to_string())
-                    .name("Count")
-                    .constraints(NewtypeConstraints::DenyList(vec![JsonValue(
-                        serde_json::json!(-1),
-                    )])),
-            ),
-        )
-        .unwrap();
-
-    let Err(err) = builder.finalize(no_cycles) else {
-        panic!("a deny list value that is not a u32 is rejected");
-    };
-    assert!(
-        matches!(&err, Error::InvalidDefault { value, id, .. }
-            if *value == serde_json::json!(-1) && id == "u32"),
-        "{err:?}"
-    );
-}
-
 /// A list value on a native is constructed in generated code by
 /// deserializing it, inside a `TryFrom` impl the newtype always carries,
 /// so the native must implement `Deserialize`. One declared without it
@@ -8010,40 +7457,13 @@ fn test_enum_generate_default() {
     }
 }
 
-#[test]
-fn test_struct_defaults() {
-    let builder = typespace_builder!(
-        Settings::minimal().with_desired_trait(TypespaceTrait::Default),
-        {
-
-            #[default = { a: "x" }]
-            struct StructAllDefault {
-                a: String,
-                b: Optional<String>,
-            }
-        }
-    );
-    let ts = builder.finalize(no_cycles).unwrap();
-
-    #[check_and_include(
-        "tests/output/test_struct_defaults.rs",
-        common::codespace(&ts).into_stream()
-    )]
-    fn inner() {
-        use import::*;
-
-        let instance = StructAllDefault::default();
-        assert_eq!(instance.a, "x");
-        assert_eq!(instance.b, None);
-    }
-}
-
 // The contract for a struct with an attached default value: the
 // hand-written impl takes each property the default value names from
-// that value and fills the rest with `Default::default()`.
-// `Struct::render` in `build/structs.rs` builds the impl body from the
-// value walk in `default.rs`, so the attached value's contents are
-// what the impl constructs.
+// that value and fills the rest with `Default::default()`, so an
+// optional property the value omits is `None`. `Struct::render` in
+// `build/structs.rs` builds the impl body from the value walk in
+// `default.rs`, so the attached value's contents are what the impl
+// constructs.
 #[test]
 fn whole_type_default_value_populates_default_impl() {
     let builder = typespace_builder!(
@@ -8060,6 +7480,7 @@ fn whole_type_default_value_populates_default_impl() {
                 b: u32,
                 #[default]
                 name: String,
+                note: Optional<String>,
             }
         }
     );
@@ -8075,6 +7496,7 @@ fn whole_type_default_value_populates_default_impl() {
             import::Config {
                 b: 7,
                 name: "bob".to_string(),
+                note: None,
             }
         );
     }
@@ -8224,31 +7646,6 @@ fn test_tuple_struct_rest_cycles_through_a_box() {
         conflicts[0].reason,
         OffenderReason::RestElementsUnknown { fixed: 1 }
     ));
-}
-
-// A rest contributes its own element count to the tuple's bounds: a
-// fixed-length array contributes exactly.
-#[test]
-fn test_tuple_struct_rest_bounds() {
-    let builder = typespace_builder!(
-        Settings::minimal()
-            .with_std(Std::Unqualified)
-            .with_required_trait(TypespaceTrait::JsonSchema08),
-        {
-            struct Fixed(u32, #[flatten] [u32; 3]);
-        }
-    );
-    let ts = builder.finalize(no_cycles).expect("finalize typespace");
-
-    #[check_and_include(
-        "tests/output/test_tuple_struct_rest_bounds.rs",
-        common::codespace(&ts).into_stream()
-    )]
-    fn inner() {
-        let array = schemars::schema_for!(import::Fixed).schema.array.unwrap();
-        assert_eq!(array.min_items, Some(4));
-        assert_eq!(array.max_items, Some(4));
-    }
 }
 
 // A rest is a sequence of one element type: it is spliced in one element

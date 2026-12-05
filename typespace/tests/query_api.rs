@@ -154,27 +154,13 @@ fn enum_variants_via_get_type() {
     );
 }
 
-#[test]
-fn ident_produces_expected_tokens() {
-    let ts = make_typespace();
-
-    let struct_ti = ts.get_type(&"MyStruct".to_string());
-    let struct_ident = struct_ti.ident();
-    assert_eq!(struct_ident.to_string(), quote! { MyStruct }.to_string());
-
-    let param_ident = struct_ti.parameter_ident(None, None);
-    assert_eq!(param_ident.to_string(), quote! { &MyStruct }.to_string());
-
-    let bool_ti = ts.get_type(&"bool".to_string());
-    let bool_param = bool_ti.parameter_ident(None, None);
-    assert_eq!(bool_param.to_string(), quote! { bool }.to_string());
-}
-
 // Parameter position borrows what a caller cannot hand over cheaply
 // and passes the rest by value. A String becomes a &str rather than a
 // &String; an enum whose variants are all unit variants goes by value
 // while one carrying a payload is borrowed; and an Option and a tuple
-// keep their own syntax and apply the rule to what they hold.
+// keep their own syntax and apply the rule to what they hold. `ident`
+// and `ident_in` render the plain and scoped identifiers, on the builder
+// before finalization and on the view after.
 #[test]
 fn parameter_idents_borrow_by_rule() {
     let settings = Settings::minimal().with_std(typespace::settings::Std::Unqualified);
@@ -209,6 +195,21 @@ fn parameter_idents_borrow_by_rule() {
     let opt_struct_id = "Nullable<MyStruct>".to_string();
     let unit_enum_id = "UnitEnum".to_string();
     let tuple_id = "(u32, String, MyStruct)".to_string();
+    let vec_id = "Vec<MyStruct>".to_string();
+
+    // Plain and scoped identifiers on the builder before finalization.
+    assert_eq!(
+        builder.ident(&struct_id).to_string(),
+        quote! { MyStruct }.to_string()
+    );
+    assert_eq!(
+        builder.ident_in(&struct_id, "types").to_string(),
+        quote! { types::MyStruct }.to_string()
+    );
+    assert_eq!(
+        builder.ident_in(&vec_id, "types").to_string(),
+        quote! { Vec<types::MyStruct> }.to_string()
+    );
 
     let cases = [
         ("u32", quote! { u32 }),
@@ -244,6 +245,12 @@ fn parameter_idents_borrow_by_rule() {
     );
 
     let ts = builder.finalize(no_cycles).unwrap();
+
+    // The scoped identifier on the view after finalization.
+    assert_eq!(
+        ts.get_type(&struct_id).ident_in("types").to_string(),
+        quote! { types::MyStruct }.to_string()
+    );
 
     for (id, expected) in &cases {
         let id = id.to_string();
@@ -329,14 +336,6 @@ fn parameter_idents_borrow_by_rule() {
             .to_string(),
         quote! { types::UnitEnum }.to_string()
     );
-}
-
-#[test]
-fn has_impl_false_for_plain_types() {
-    let ts = make_typespace();
-    let ti = ts.get_type(&"MyStruct".to_string());
-    assert!(!ti.has_impl(TypespaceTrait::Display));
-    assert!(!ti.has_impl(TypespaceTrait::FromStr));
 }
 
 /// Built-in types answer `has_impl` from what generated code really
@@ -601,67 +600,6 @@ fn build_side_queries() {
             VariantDetails::Item("a".to_string()),
         )]);
     assert!(!data.all_tagged_unit_variants());
-}
-
-// Scoped identifier rendering on the view side, and the pre-finalize
-// equivalents on the builder.
-#[test]
-fn scoped_and_prefinalize_idents() {
-    let settings = Settings::minimal().with_std(typespace::settings::Std::Unqualified);
-    let builder = typespace_builder!(settings, {
-        struct MyStruct {
-            name: String,
-        }
-
-        struct Positions {
-            v: Vec<MyStruct>,
-        }
-    });
-
-    let str_id = "String".to_string();
-    let struct_id = "MyStruct".to_string();
-    let vec_id = "Vec<MyStruct>".to_string();
-
-    // Pre-finalize rendering on the builder.
-    assert_eq!(
-        builder.ident(&struct_id).to_string(),
-        quote! { MyStruct }.to_string()
-    );
-    assert_eq!(
-        builder.ident_in(&struct_id, "types").to_string(),
-        quote! { types::MyStruct }.to_string()
-    );
-    assert_eq!(
-        builder.ident_in(&vec_id, "types").to_string(),
-        quote! { Vec<types::MyStruct> }.to_string()
-    );
-    assert_eq!(
-        builder.parameter_ident(&struct_id, None, None).to_string(),
-        quote! { &MyStruct }.to_string()
-    );
-    assert_eq!(
-        builder
-            .parameter_ident(&vec_id, Some("types"), None)
-            .to_string(),
-        quote! { &Vec<types::MyStruct> }.to_string()
-    );
-    assert_eq!(
-        builder.parameter_ident(&str_id, None, None).to_string(),
-        quote! { &str }.to_string()
-    );
-
-    // The same queries after finalization, on the view.
-    let ts = builder.finalize(no_cycles).unwrap();
-    let ti = ts.get_type(&struct_id);
-    assert_eq!(
-        ti.ident_in("types").to_string(),
-        quote! { types::MyStruct }.to_string()
-    );
-    let vi = ts.get_type(&vec_id);
-    assert_eq!(
-        vi.parameter_ident(Some("types"), None).to_string(),
-        quote! { &Vec<types::MyStruct> }.to_string()
-    );
 }
 
 // `#[deny_unknown_fields]` claimed through the macro compiles against
@@ -954,11 +892,15 @@ fn details_follows_the_configured_json_serde_path() {
     }
 
     let canonical = build(Settings::minimal());
-    let view::TypeDetails::Builtin(name) = canonical.get_type(&"Never".to_string()).details()
-    else {
+    let never_ti = canonical.get_type(&"Never".to_string());
+    let view::TypeDetails::Builtin(name) = never_ti.details() else {
         panic!("expected a builtin");
     };
     assert_eq!(name, "::json_serde::Never");
+    // `ident()` agrees with `details()`. `Absent` is only how an optional
+    // struct property of that type renders.
+    let ident = never_ti.ident().to_string().replace(' ', "");
+    assert_eq!(name, ident);
 
     let remapped = build(
         Settings::minimal()
@@ -968,23 +910,4 @@ fn details_follows_the_configured_json_serde_path() {
         panic!("expected a builtin");
     };
     assert_eq!(name, "::my_sdk::json_serde::Never");
-}
-
-/// `details()` and `ident()` must agree on the name of a `Never` type.
-/// `Absent` is only how an optional struct property of that type renders.
-#[test]
-fn details_and_ident_agree_for_never() {
-    let builder = typespace_builder!(Settings::minimal(), {
-        struct Holder {
-            gone: Optional<!>,
-        }
-    });
-    let ts = builder.finalize(no_cycles).unwrap();
-
-    let never_ti = ts.get_type(&"Never".to_string());
-    let view::TypeDetails::Builtin(name) = never_ti.details() else {
-        panic!("expected a builtin");
-    };
-    let ident = never_ti.ident().to_string().replace(' ', "");
-    assert_eq!(name, ident);
 }

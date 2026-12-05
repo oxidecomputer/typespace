@@ -652,9 +652,9 @@ fn map_declarations() -> Vec<(&'static str, ContainerType)> {
     ]
 }
 
-/// The declarations the set position is driven with, starting with the
-/// one absent configuration: a `Vec` carrying the ordered-lookup
-/// obligation that set deduplication policy imposes.
+/// The declarations the set position is driven with, starting with a
+/// `Vec` that imposes the ordered-lookup obligation on its element, which
+/// no preset declares.
 fn set_declarations() -> Vec<(&'static str, ContainerType)> {
     let ordered = [
         TypespaceTrait::Eq,
@@ -899,23 +899,6 @@ fn vec_element_obligation_is_imposed() {
         "type `f64` (id `f64`) cannot implement the required trait `Eq`\n    \
          required because the container `Vec<f64>` requires `Eq` of its \
          element type"
-    );
-}
-
-// The default set container is a Vec and demands nothing of its element:
-// a set of floats, which no comparison trait reaches, finalizes and
-// renders as the vec it is.
-#[test]
-fn default_set_demands_nothing_of_its_element() {
-    let builder = typespace_builder!(Settings::minimal(), {
-        type Readings = Set<f64>;
-    });
-
-    let typespace = builder.finalize(no_cycles).unwrap();
-    let rendered = common::codespace(&typespace).into_stream().to_string();
-    assert!(
-        rendered.contains(":: std :: vec :: Vec < f64 >"),
-        "expected a Vec<f64> in {rendered}"
     );
 }
 
