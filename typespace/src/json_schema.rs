@@ -138,11 +138,14 @@ impl StdPaths {
 }
 
 impl JsonSchemaRepr<'_> {
-    /// The impl for one `JsonSchema` trait.
-    pub(crate) fn render(&self, trait_: TypespaceTrait, out: &mut Outputspace) -> TokenStream {
-        match trait_ {
+    /// One impl per `JsonSchema` trait in `traits`.
+    pub(crate) fn render(self, traits: Vec<TypespaceTrait>, out: &mut Outputspace) -> TokenStream {
+        let impls = traits.into_iter().map(|trait_| match trait_ {
             TypespaceTrait::JsonSchema08 => self.render_08(out),
             _ => unreachable!("{trait_} is not a JsonSchema trait; step 2 adds JsonSchema"),
+        });
+        quote! {
+            #( #impls )*
         }
     }
 

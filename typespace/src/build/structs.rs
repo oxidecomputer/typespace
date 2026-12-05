@@ -1300,7 +1300,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
                 crate::value_tokens::value_tokens(value, &serde_json)
             });
 
-            let json_schema_repr = JsonSchemaRepr {
+            JsonSchemaRepr {
                 type_ident: &name_ident,
                 name,
                 base: Base::Fresh,
@@ -1317,15 +1317,8 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
                         max,
                     },
                 ],
-            };
-
-            let json_schema_impls = json_schemas
-                .into_iter()
-                .map(|json_schema| json_schema_repr.render(json_schema, out));
-
-            quote! {
-                #( #json_schema_impls )*
             }
+            .render(json_schemas, out)
         });
 
         let default_impl = if let Some(JsonValue(value)) = default
@@ -2663,20 +2656,13 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                         NewtypeConstraints::DenyList(_) => Attribute::Deny(value_tokens),
                         _ => unreachable!(),
                     };
-                    let json_schema_repr = JsonSchemaRepr {
+                    JsonSchemaRepr {
                         type_ident: &name_ident,
                         name,
                         base: Base::Inner(&inner_ident),
                         attributes: vec![constraint],
-                    };
-
-                    let json_schema_impls = json_schemas
-                        .into_iter()
-                        .map(|json_schema| json_schema_repr.render(json_schema, out));
-
-                    quote! {
-                        #( #json_schema_impls )*
                     }
+                    .render(json_schemas, out)
                 });
 
                 // Trait resolution grants FromStr only when the inner type
@@ -2777,7 +2763,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 });
 
                 let json_schema_impl = traits.remove_json_schema().map(|json_schemas| {
-                    let json_schema_repr = JsonSchemaRepr {
+                    JsonSchemaRepr {
                         type_ident: &name_ident,
                         name,
                         base: Base::Inner(&inner_ident),
@@ -2788,15 +2774,8 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                             },
                             Attribute::Patterns(patterns),
                         ],
-                    };
-
-                    let json_schema_impls = json_schemas
-                        .into_iter()
-                        .map(|json_schema| json_schema_repr.render(json_schema, out));
-
-                    quote! {
-                        #( #json_schema_impls )*
                     }
+                    .render(json_schemas, out)
                 });
 
                 let from_str_impl = traits.remove(TypespaceTrait::FromStr).then(|| {
@@ -3010,7 +2989,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 // The reported schema is the inner type's with the length
                 // keywords set.
                 let json_schema_impl = traits.remove_json_schema().map(|json_schemas| {
-                    let json_schema_repr = JsonSchemaRepr {
+                    JsonSchemaRepr {
                         type_ident: &name_ident,
                         name,
                         base: Base::Inner(&inner_ident),
@@ -3018,15 +2997,8 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                             min: *min,
                             max: *max,
                         }],
-                    };
-
-                    let json_schema_impls = json_schemas
-                        .into_iter()
-                        .map(|json_schema| json_schema_repr.render(json_schema, out));
-
-                    quote! {
-                        #( #json_schema_impls )*
                     }
+                    .render(json_schemas, out)
                 });
 
                 quote! {
@@ -3135,20 +3107,13 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                             unreachable!("only the numeric constraints report numeric keywords")
                         }
                     };
-                    let json_schema_repr = JsonSchemaRepr {
+                    JsonSchemaRepr {
                         type_ident: &name_ident,
                         name,
                         base: Base::Inner(&inner_ident),
                         attributes: vec![constraint],
-                    };
-
-                    let json_schema_impls = json_schemas
-                        .into_iter()
-                        .map(|json_schema| json_schema_repr.render(json_schema, out));
-
-                    quote! {
-                        #( #json_schema_impls )*
                     }
+                    .render(json_schemas, out)
                 });
 
                 quote! {
@@ -3256,20 +3221,13 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 // satisfies the stored schema. The reported schema is the
                 // allOf of the two.
                 let json_schema_impl = traits.remove_json_schema().map(|json_schemas| {
-                    let json_schema_repr = JsonSchemaRepr {
+                    JsonSchemaRepr {
                         type_ident: &name_ident,
                         name,
                         base: Base::InnerAnd(&inner_ident),
                         attributes: vec![Attribute::Fragment(schema)],
-                    };
-
-                    let json_schema_impls = json_schemas
-                        .into_iter()
-                        .map(|json_schema| json_schema_repr.render(json_schema, out));
-
-                    quote! {
-                        #( #json_schema_impls )*
                     }
+                    .render(json_schemas, out)
                 });
 
                 let jsonschema = out.crate_path(GeneratedCrate::Jsonschema);
