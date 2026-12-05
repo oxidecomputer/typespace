@@ -1,7 +1,7 @@
 // Copyright 2026 Oxide Computer Company
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::str::FromStr;
 
 use proc_macro2::{Literal, TokenStream};
@@ -9,13 +9,13 @@ use quote::{format_ident, quote};
 
 use crate::build::{JsonValue, Type, TypeCommon, TypeCommonBuilt, integer_width, validate_ident};
 use crate::error::{Error, NameAxis};
-use crate::json_schema::{Attribute, Base, JsonSchemaImpl, RestElements};
+use crate::json_schema::{Attribute, Base, JsonSchemaImpl};
 use crate::output::Outputspace;
 use crate::serde_attrs::SerdeDerives;
-use crate::settings::{GeneratedCrate, Settings};
+use crate::settings::GeneratedCrate;
 use crate::{
     ArrayElements, DefaultConstructor, RenderedStructProperty, TypespaceBuilder, TypespaceRenderer,
-    TypespaceTrait, has_trait,
+    TypespaceTrait,
 };
 
 /// A struct with named fields.
@@ -702,18 +702,25 @@ pub enum StructPropertySerde {
 /// deserialization; the others may be omitted. Note that the rendering of an
 /// `Optional` field of certain types is affected by the value of [`Settings`]:
 ///
-/// - `Option` -- [`Settings::optional_nullable`]
-/// - `Vec`, `Set`, `Map` -- [`Settings::optional_container`]
-/// - `Unit` -- [`Settings::optional_unit`]
+/// - `Option` -- [`optional_nullable`]
+/// - `Vec`, `Set`, `Map` -- [`optional_container`]
+/// - `Unit` -- [`optional_unit`]
 ///
 /// A flattened property ignores these settings: it renders as its type, or as
 /// an `Option` of it when `Optional`.
+///
+/// [`Settings`]: crate::settings::Settings
+/// [`optional_nullable`]: crate::settings::Settings::optional_nullable
+/// [`optional_container`]: crate::settings::Settings::optional_container
+/// [`optional_unit`]: crate::settings::Settings::optional_unit
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum StructPropertyState {
     /// The field must be present.
     Required,
     /// The field may be omitted; depending on [`Settings`] the absence of a
     /// value may or may not be distinguished from the type's default value.
+    ///
+    /// [`Settings`]: crate::settings::Settings
     Optional,
     /// The field may be omitted; if it is, its value comes from the type's
     /// intrinsic default. For built-in types, serialization of the default
@@ -1017,8 +1024,17 @@ impl<Id> TupleStruct<Id> {
         self
     }
 
-    /// Set the type, necessarily array-shaped, that stores items beyond
-    /// the positional fields.
+    /// Set the type that stores items beyond the positional fields.
+    ///
+    /// The rest serializes as a sequence on the end of the tuple, so it must
+    /// be a type that serializes as a sequence over a single element type.
+    /// Finalize refuses anything else with
+    /// [`Error::InvalidRest`](crate::error::Error::InvalidRest).
+    ///
+    /// `JsonSchema` describes the schema for remaining elements by the
+    /// type of the element (e.g. `T` for `Vec<T>`). If the element type
+    /// cannot be inferred (e.g. for a native type), the struct cannot
+    /// implement `JsonSchema`.
     pub fn rest(mut self, rest: Id) -> Self {
         self.rest = Some(rest);
         self
@@ -1253,11 +1269,9 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
         let json_schema_impl = traits.remove(TypespaceTrait::JsonSchema).then(|| {
             let len = fields.len();
 
-            // The rest's elements are what the schema can say about the
-            // items past the fixed fields: their type is `additionalItems`
-            // when the walk names it and it has a schema. Elements the
-            // walk cannot describe are left unconstrained rather than
-            // described wrongly.
+            // The rest's elements are described by their type in
+            // `additionalItems`; finalize granted the trait only when that
+            // type is one the walk names and it has the trait too.
             let (rest_elements, min, max) = match rest.as_ref() {
                 None => (None, len, Some(len)),
                 Some(rest_id) => {
@@ -1265,27 +1279,16 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
                         .array_elements(rest_id)
                         .expect("finalize checked that the rest is a sequence");
                     let (rest_min, rest_max) = elements.bounds();
-                    let rest_elements = match elements {
-                        ArrayElements::Of { element, .. }
-                            if has_trait(
-                                typespace.types,
-                                typespace.settings,
-                                element,
-                                TypespaceTrait::JsonSchema,
-                                &mut BTreeSet::new(),
-                            ) =>
-                        {
-                            RestElements::Of(typespace.render_ident(element, out))
-                        }
-
-                        ArrayElements::Of { .. } | ArrayElements::Unknown { .. } => {
-                            // We know there's something there, but we don't
-                            // really know what...
-                            RestElements::Unconstrained
+                    let rest_element_id = match elements {
+                        ArrayElements::Of { element, .. } => element,
+                        ArrayElements::Unknown { .. } => {
+                            unreachable!(
+                                "finalize refuses JsonSchema on a rest of unknown elements"
+                            )
                         }
                     };
                     (
-                        Some(rest_elements),
+                        Some(typespace.render_ident(rest_element_id, out)),
                         len + rest_min,
                         rest_max.map(|max| len + max),
                     )
@@ -1663,8 +1666,7 @@ impl<Id> NewtypeStruct<Id> {
     /// for a `u8` would render as `300_u8` which is invalid.
     pub(crate) fn check_constraints(
         &self,
-        types: &BTreeMap<Id, Type<Id>>,
-        settings: &Settings,
+        typespace: &TypespaceBuilder<Id>,
     ) -> Result<(), Error<Id>>
     where
         Id: Clone + Ord + std::fmt::Debug + std::fmt::Display,
@@ -1675,7 +1677,8 @@ impl<Id> NewtypeStruct<Id> {
             reason,
         };
 
-        let inner = types
+        let inner = typespace
+            .types
             .get(&self.inner)
             .expect("every reference resolves before this runs");
 
@@ -1691,16 +1694,7 @@ impl<Id> NewtypeStruct<Id> {
                 }
                 match inner {
                     Type::String => Ok(()),
-                    _ if has_trait(
-                        types,
-                        settings,
-                        &self.inner,
-                        TypespaceTrait::FromStr,
-                        &mut BTreeSet::new(),
-                    ) =>
-                    {
-                        Ok(())
-                    }
+                    _ if typespace.has_trait(&self.inner, TypespaceTrait::FromStr) => Ok(()),
                     _ => Err(invalid(
                         "string",
                         "the inner type is neither `String` nor `FromStr`".to_string(),

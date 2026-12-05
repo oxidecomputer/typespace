@@ -55,7 +55,7 @@ pub(crate) enum Attribute<'a> {
     /// the bounds on the element count in all.
     Tuple {
         fields: &'a [TokenStream],
-        rest: Option<RestElements>,
+        rest: Option<TokenStream>,
         min: usize,
         max: Option<usize>,
     },
@@ -89,14 +89,6 @@ pub(crate) enum Attribute<'a> {
     Deny(Vec<TokenStream>),
     /// A JSON Schema the values satisfy, as the consumer supplied it.
     Fragment(&'a serde_json::Value),
-}
-
-/// The elements of a tuple past its fixed ones.
-pub(crate) enum RestElements {
-    /// Elements of this type.
-    Of(TokenStream),
-    /// Elements of a type the schema cannot name.
-    Unconstrained,
 }
 
 /// An attribute written for schemars 0.8.
@@ -300,14 +292,9 @@ impl Attribute<'_> {
             } => {
                 let additional_items = match rest {
                     None => TokenStream::new(),
-                    Some(RestElements::Of(element_ident)) => quote! {
+                    Some(element_ident) => quote! {
                         additional_items: #some(#box_new(
                             g.subschema_for::<#element_ident>()
-                        )),
-                    },
-                    Some(RestElements::Unconstrained) => quote! {
-                        additional_items: #some(#box_new(
-                            #schemars::schema::Schema::Bool(true)
                         )),
                     },
                 };

@@ -2,6 +2,8 @@
 
 ## Next
 
+* `JsonSchema` is refused for a tuple struct whose rest elements it cannot
+  describe, rather than emitted with `additionalItems: true`
 * `Settings` loses `serde::Deserialize`
 * `Default` is no longer claimed for `::std::num::NonZero*` integers (because
   they don't implement it)
