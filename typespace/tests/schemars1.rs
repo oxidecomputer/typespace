@@ -3,13 +3,18 @@
 //! Render with `TypespaceTrait::JsonSchema`, compile the output against
 //! schemars 1.x, and assert the schemas it produces.
 
-// Generated code names schemars `::schemars`; the workspace names its 1.x
-// dependency `schemars1`, and this puts it in the extern prelude under the
-// name the generated code uses.
-extern crate schemars1 as schemars;
+// This test binary's `schemars` is 0.8, which the other tests build
+// against, and a crate has one extern prelude, so the 1.x crate is the
+// renamed dependency `schemars1` and the output is rendered under that
+// crate path. The snapshots therefore show what a consumer that names
+// schemars 1.x `schemars1` gets: `::schemars1::` paths and a
+// `#[schemars(crate = "::schemars1")]` attribute on every derive. The
+// default `::schemars` form is pinned by trait_request's canonical_path
+// assertions.
 
 use typespace::error::{Error, OffenderReason};
-use typespace::{TypespaceTrait, no_cycles, settings::Settings};
+use typespace::settings::{GeneratedCrate, Settings};
+use typespace::{TypespaceTrait, no_cycles};
 use typespace_test_macro::{check_and_include, typespace_builder};
 
 /// `Serialize`, `Deserialize`, and the schemars 1.x `JsonSchema` required.
@@ -18,12 +23,13 @@ fn settings() -> Settings {
         .with_required_trait(TypespaceTrait::Serialize)
         .with_required_trait(TypespaceTrait::Deserialize)
         .with_required_trait(TypespaceTrait::JsonSchema)
+        .with_crate_path(GeneratedCrate::Schemars, "::schemars1")
 }
 
 /// The schema schemars 1.x reports for a type, as a JSON value.
 macro_rules! schema_of {
     ($ty:ty) => {
-        serde_json::to_value(schemars::schema_for!($ty)).unwrap()
+        serde_json::to_value(schemars1::schema_for!($ty)).unwrap()
     };
 }
 
@@ -44,7 +50,7 @@ fn derived() {
     });
     let ts = builder.finalize(no_cycles).unwrap();
 
-    #[check_and_include("tests/output/derived.rs", ts.to_codespace().into_stream())]
+    #[check_and_include("tests/output/schemars1_derived.rs", ts.to_codespace().into_stream())]
     fn inner() {
         let schema = schema_of!(import::Widget);
         assert!(schema["properties"]["count"].is_object());
@@ -69,7 +75,7 @@ fn tuple_structs() {
     let ts = builder.finalize(no_cycles).unwrap();
 
     #[check_and_include(
-        "tests/output/tuple_structs.rs",
+        "tests/output/schemars1_tuple_structs.rs",
         ts.to_codespace().into_stream()
     )]
     fn inner() {
@@ -118,7 +124,7 @@ fn string_constraints() {
     let ts = builder.finalize(no_cycles).unwrap();
 
     #[check_and_include(
-        "tests/output/string_constraints.rs",
+        "tests/output/schemars1_string_constraints.rs",
         ts.to_codespace().into_stream()
     )]
     fn inner() {
@@ -157,7 +163,7 @@ fn array_constraints() {
     let ts = builder.finalize(no_cycles).unwrap();
 
     #[check_and_include(
-        "tests/output/array_constraints.rs",
+        "tests/output/schemars1_array_constraints.rs",
         ts.to_codespace().into_stream()
     )]
     fn inner() {
@@ -180,7 +186,7 @@ fn integer_constraints() {
     let ts = builder.finalize(no_cycles).unwrap();
 
     #[check_and_include(
-        "tests/output/integer_constraints.rs",
+        "tests/output/schemars1_integer_constraints.rs",
         ts.to_codespace().into_stream()
     )]
     fn inner() {
@@ -207,7 +213,7 @@ fn float_constraints() {
     let ts = builder.finalize(no_cycles).unwrap();
 
     #[check_and_include(
-        "tests/output/float_constraints.rs",
+        "tests/output/schemars1_float_constraints.rs",
         ts.to_codespace().into_stream()
     )]
     fn inner() {
@@ -238,7 +244,7 @@ fn value_lists() {
     let ts = builder.finalize(no_cycles).unwrap();
 
     #[check_and_include(
-        "tests/output/value_lists.rs",
+        "tests/output/schemars1_value_lists.rs",
         ts.to_codespace().into_stream()
     )]
     fn inner() {

@@ -47,12 +47,12 @@ impl<'de> ::serde::Deserialize<'de> for Bounded {
             })
     }
 }
-impl ::schemars::JsonSchema for Bounded {
+impl ::schemars1::JsonSchema for Bounded {
     fn schema_name() -> ::std::borrow::Cow<'static, str> {
         ::std::borrow::Cow::Borrowed("Bounded")
     }
-    fn json_schema(g: &mut ::schemars::SchemaGenerator) -> ::schemars::Schema {
-        let mut schema = <::std::string::String as ::schemars::JsonSchema>::json_schema(
+    fn json_schema(g: &mut ::schemars1::SchemaGenerator) -> ::schemars1::Schema {
+        let mut schema = <::std::string::String as ::schemars1::JsonSchema>::json_schema(
             g,
         );
         schema
@@ -116,12 +116,12 @@ impl<'de> ::serde::Deserialize<'de> for OnePattern {
             })
     }
 }
-impl ::schemars::JsonSchema for OnePattern {
+impl ::schemars1::JsonSchema for OnePattern {
     fn schema_name() -> ::std::borrow::Cow<'static, str> {
         ::std::borrow::Cow::Borrowed("OnePattern")
     }
-    fn json_schema(g: &mut ::schemars::SchemaGenerator) -> ::schemars::Schema {
-        let mut schema = <::std::string::String as ::schemars::JsonSchema>::json_schema(
+    fn json_schema(g: &mut ::schemars1::SchemaGenerator) -> ::schemars1::Schema {
+        let mut schema = <::std::string::String as ::schemars1::JsonSchema>::json_schema(
             g,
         );
         schema
@@ -189,12 +189,12 @@ impl<'de> ::serde::Deserialize<'de> for TwoPatterns {
             })
     }
 }
-impl ::schemars::JsonSchema for TwoPatterns {
+impl ::schemars1::JsonSchema for TwoPatterns {
     fn schema_name() -> ::std::borrow::Cow<'static, str> {
         ::std::borrow::Cow::Borrowed("TwoPatterns")
     }
-    fn json_schema(g: &mut ::schemars::SchemaGenerator) -> ::schemars::Schema {
-        let mut schema = <::std::string::String as ::schemars::JsonSchema>::json_schema(
+    fn json_schema(g: &mut ::schemars1::SchemaGenerator) -> ::schemars1::Schema {
+        let mut schema = <::std::string::String as ::schemars1::JsonSchema>::json_schema(
             g,
         );
         schema

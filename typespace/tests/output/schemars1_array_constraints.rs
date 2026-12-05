@@ -1,63 +1,59 @@
 #[derive(::serde::Serialize)]
 #[serde(transparent)]
-pub struct Count(u32);
-impl ::std::ops::Deref for Count {
-    type Target = u32;
-    fn deref(&self) -> &u32 {
+pub struct Tags(::std::vec::Vec<::std::string::String>);
+impl ::std::ops::Deref for Tags {
+    type Target = ::std::vec::Vec<::std::string::String>;
+    fn deref(&self) -> &::std::vec::Vec<::std::string::String> {
         &self.0
     }
 }
-impl ::std::convert::From<Count> for u32 {
-    fn from(value: Count) -> Self {
+impl ::std::convert::From<Tags> for ::std::vec::Vec<::std::string::String> {
+    fn from(value: Tags) -> Self {
         value.0
     }
 }
-impl ::std::convert::TryFrom<u32> for Count {
+impl ::std::convert::TryFrom<::std::vec::Vec<::std::string::String>> for Tags {
     type Error = self::error::ConversionError;
     fn try_from(
-        value: u32,
+        value: ::std::vec::Vec<::std::string::String>,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        if value < 5_u32 {
-            return Err("less than 5".into());
+        if value.is_empty() {
+            return Err("at least one item required".into());
         }
-        if value > 100_u32 {
-            return Err("greater than 100".into());
-        }
-        if value % 5_u32 != 0_u32 {
-            return Err("not a multiple of 5".into());
+        if value.len() > 3usize {
+            return Err("more than 3 items".into());
         }
         Ok(Self(value))
     }
 }
-impl<'de> ::serde::Deserialize<'de> for Count {
+impl<'de> ::serde::Deserialize<'de> for Tags {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
     {
-        Self::try_from(<u32>::deserialize(deserializer)?)
+        Self::try_from(
+                <::std::vec::Vec<::std::string::String>>::deserialize(deserializer)?,
+            )
             .map_err(|e| { <D::Error as ::serde::de::Error>::custom(e.to_string()) })
     }
 }
-impl ::schemars::JsonSchema for Count {
+impl ::schemars1::JsonSchema for Tags {
     fn schema_name() -> ::std::borrow::Cow<'static, str> {
-        ::std::borrow::Cow::Borrowed("Count")
+        ::std::borrow::Cow::Borrowed("Tags")
     }
-    fn json_schema(g: &mut ::schemars::SchemaGenerator) -> ::schemars::Schema {
-        let mut schema = <u32 as ::schemars::JsonSchema>::json_schema(g);
+    fn json_schema(g: &mut ::schemars1::SchemaGenerator) -> ::schemars1::Schema {
+        let mut schema = <::std::vec::Vec<
+            ::std::string::String,
+        > as ::schemars1::JsonSchema>::json_schema(g);
         schema
             .insert(
-                "minimum".to_string(),
-                ::serde_json::Value::Number(::serde_json::Number::from(5i64)),
+                "minItems".to_string(),
+                ::serde_json::Value::Number(::serde_json::Number::from(1i64)),
             );
         schema
             .insert(
-                "maximum".to_string(),
-                ::serde_json::Value::Number(::serde_json::Number::from(100i64)),
-            );
-        schema
-            .insert(
-                "multipleOf".to_string(),
-                ::serde_json::Value::Number(::serde_json::Number::from(5i64)),
+                "maxItems".to_string(),
+                ::serde_json::Value::Number(::serde_json::Number::from(3i64)),
             );
         schema
     }

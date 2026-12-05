@@ -2,7 +2,6 @@
 members = [
 	"typespace",
 	"typespace-test-macro",
-	"typespace-test-schemars1",
 ]
 
 resolver = "2"
