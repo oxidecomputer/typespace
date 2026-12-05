@@ -2558,26 +2558,6 @@ mod tests {
         }
     }
 
-    #[test]
-    #[ignore]
-    fn required_display_panics_at_render_not_finalize() {
-        let settings = Settings::minimal().with_required_trait(TypespaceTrait::Display);
-        let builder = typespace_builder!(settings, {
-            enum Color {
-                Red,
-                Blue,
-            }
-        });
-
-        let ts = builder
-            .finalize(no_cycles)
-            .expect("finalize should succeed per with_required_trait docs");
-
-        // This should panic per the new render_derives guard, even though
-        // finalize() succeeded without error.
-        let _ = ts.to_codespace();
-    }
-
     // Desired-trait resolution (phase 2). Every test below states what
     // the greatest-fixed-point phase must do with `desired_traits`; a
     // desired trait a type cannot realize is dropped with no error and
