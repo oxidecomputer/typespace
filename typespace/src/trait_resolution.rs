@@ -2140,7 +2140,9 @@ mod tests {
     use super::from_string_irrefutable;
     use crate::{
         TraitProvision, Typespace, TypespaceBuilder, TypespaceTrait, TypespaceTraitSet,
-        build::{JsonValue, Native, NewtypeConstraints, NewtypeStruct, TupleStruct, Type},
+        build::{
+            JsonValue, Native, NewtypeConstraints, NewtypeStruct, TupleStruct, Type, TypeAlias,
+        },
         error::{Error, OffenderReason, Relation, RequirementOrigin},
         no_cycles,
         settings::{ContainerType, Settings},
@@ -5610,6 +5612,32 @@ mod tests {
         assert!(!is_irrefutable(&ts, "Box<String>"));
         assert!(!is_irrefutable(&ts, "Nullable<String>"));
         assert!(!is_irrefutable(&ts, "Vec<String>"));
+    }
+
+    /// A string-like native declares both `JsonSchema` traits, so a type
+    /// over it is granted either one when required.
+    #[test]
+    fn string_like_native_declares_both_json_schema_traits() {
+        for trait_ in [TypespaceTrait::JsonSchema08, TypespaceTrait::JsonSchema] {
+            let mut builder =
+                TypespaceBuilder::new(Settings::minimal().with_required_trait(trait_));
+            builder
+                .insert(
+                    "::string::Str".to_string(),
+                    Type::Native(Native::new_string_like("::string::Str")),
+                )
+                .unwrap();
+            builder
+                .insert(
+                    "S".to_string(),
+                    Type::TypeAlias(TypeAlias::new("::string::Str".to_string()).name("S")),
+                )
+                .unwrap();
+            let ts = builder
+                .finalize(no_cycles)
+                .unwrap_or_else(|err| panic!("{trait_}: {err}"));
+            assert!(built_traits(&ts, "S").contains(&trait_), "{trait_}");
+        }
     }
 
     /// The walk terminates on a cycle and answers false for it:
