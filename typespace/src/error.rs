@@ -327,29 +327,6 @@ where
         trait_: TypespaceTrait,
     },
 
-    /// Two `JsonSchema` traits are requested under one schemars crate path.
-    ///
-    /// `JsonSchema08` and `JsonSchema` each render schemars as
-    /// `::schemars`. A typespace that requests both overrides the path of
-    /// at least one of [`GeneratedCrate::Schemars08`] and
-    /// [`GeneratedCrate::Schemars`] with
-    /// [`Settings::with_crate_path`](crate::settings::Settings::with_crate_path).
-    ///
-    /// [`GeneratedCrate::Schemars08`]: crate::settings::GeneratedCrate::Schemars08
-    /// [`GeneratedCrate::Schemars`]: crate::settings::GeneratedCrate::Schemars
-    #[error(
-        "`{first}` and `{second}` are both requested and both render \
-         schemars as `{path}`; override the crate path of at least one"
-    )]
-    JsonSchemaPathsCoincide {
-        /// The first `JsonSchema` trait requested.
-        first: TypespaceTrait,
-        /// The second `JsonSchema` trait requested.
-        second: TypespaceTrait,
-        /// The crate path both render schemars as.
-        path: String,
-    },
-
     /// Both `JsonSchema` traits are requested.
     ///
     /// A derived `JsonSchema` impl refers to schemars by the path in the

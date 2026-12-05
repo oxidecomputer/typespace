@@ -539,26 +539,6 @@ impl TypespaceTraitSet {
         self.0.remove(&tt)
     }
 
-    /// The `JsonSchema` traits in the set, one per schemars version, or
-    /// `None` when the set has none.
-    pub fn json_schema(&self) -> Option<Vec<TypespaceTrait>> {
-        let found = [TypespaceTrait::JsonSchema08, TypespaceTrait::JsonSchema]
-            .into_iter()
-            .filter(|tt| self.0.contains(tt))
-            .collect::<Vec<_>>();
-        (!found.is_empty()).then_some(found)
-    }
-
-    /// Removes the `JsonSchema` traits from the set, one per schemars
-    /// version, and returns them, or `None` when the set has none.
-    pub fn remove_json_schema(&mut self) -> Option<Vec<TypespaceTrait>> {
-        let found = self.json_schema()?;
-        for tt in &found {
-            self.0.remove(tt);
-        }
-        Some(found)
-    }
-
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -572,6 +552,26 @@ impl TypespaceTraitSet {
         other: &'a Self,
     ) -> impl Iterator<Item = &'a TypespaceTrait> + 'a {
         self.0.difference(&other.0)
+    }
+
+    /// The `JsonSchema` traits in the set, one per schemars version, or
+    /// `None` when the set has none.
+    pub(crate) fn json_schema(&self) -> Option<Vec<TypespaceTrait>> {
+        let found = [TypespaceTrait::JsonSchema08, TypespaceTrait::JsonSchema]
+            .into_iter()
+            .filter(|tt| self.0.contains(tt))
+            .collect::<Vec<_>>();
+        (!found.is_empty()).then_some(found)
+    }
+
+    /// Removes the `JsonSchema` traits from the set, one per schemars
+    /// version, and returns them, or `None` when the set has none.
+    pub(crate) fn remove_json_schema(&mut self) -> Option<Vec<TypespaceTrait>> {
+        let found = self.json_schema()?;
+        for tt in &found {
+            self.0.remove(tt);
+        }
+        Some(found)
     }
 }
 
@@ -873,10 +873,9 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TypespaceBuilder<Id>
         })
     }
 
-    /// Verify that the requested `JsonSchema` traits, required or desired,
-    /// can be implemented together: each renders schemars under its own
-    /// crate path, and only one is requested at all, since a type's
-    /// `#[schemars(crate = "..")]` attribute names one crate.
+    /// Verify that at most one `JsonSchema` trait is requested, required or
+    /// desired, since a type's `#[schemars(crate = "..")]` attribute names
+    /// one crate.
     fn check_json_schema_traits(&self) -> Result<(), Error<Id>> {
         let settings = &self.settings;
         let requested = settings
@@ -886,21 +885,10 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TypespaceBuilder<Id>
             .copied()
             .collect::<TypespaceTraitSet>()
             .json_schema();
-        let Some([first, second]) = requested.as_deref() else {
-            return Ok(());
-        };
-        let (first_path, second_path) = (
-            settings.crate_paths.text(first.schemars_crate()),
-            settings.crate_paths.text(second.schemars_crate()),
-        );
-        if first_path == second_path {
-            return Err(Error::JsonSchemaPathsCoincide {
-                first: *first,
-                second: *second,
-                path: first_path,
-            });
+        match requested.as_deref() {
+            Some([_, _]) => Err(Error::BothJsonSchemaTraits),
+            _ => Ok(()),
         }
-        Err(Error::BothJsonSchemaTraits)
     }
 
     fn check_references(&self) -> Result<(), Error<Id>> {

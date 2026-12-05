@@ -10,43 +10,17 @@
 * A string length or item count bound past `u32::MAX`, which schemars 0.8
   cannot represent, is omitted from the `JsonSchema` impl rather than
   truncated
-* `TypespaceTrait::JsonSchema` is now `TypespaceTrait::JsonSchema08`, naming
-  schemars 0.8's `JsonSchema` trait, and `GeneratedCrate::Schemars` is now
-  `GeneratedCrate::Schemars08`. This breaks typespace's API: the variants and
-  the `TraitSpec` string (`JsonSchema`, now `JsonSchema08`) change. A derive
-  written as `schemars::JsonSchema` is still recognized, and generated output
-  is unchanged.
-* `TypespaceTraitSet::json_schema` lists the `JsonSchema` traits in a set and
-  `remove_json_schema` removes and returns them. A bare `JsonSchema` is a
-  modeled trait, not a foreign derive.
-* `TypespaceTrait::JsonSchema` is schemars 1.x's `JsonSchema` trait. A type
-  that requests it derives `JsonSchema` from a schemars 1.x crate, and a
-  constrained newtype or tuple struct gets a hand-written 1.x impl, written in
-  draft 2020-12 (a tuple's fixed elements are `prefixItems` and its rest is
-  `items`). Note the name flip from the rename above: the `TraitSpec` string
-  `JsonSchema` means schemars 1.x and `JsonSchema08` means schemars 0.8. The
-  path `::schemars::JsonSchema` is read as `JsonSchema` too; a consumer that
-  targets schemars 0.8 translates the request to `JsonSchema08` itself.
-* A newtype with a JSON schema constraint cannot request `JsonSchema`
-  (schemars 1.x): the constraint is written in draft-07 and the 1.x impl
-  reports a 2020-12 document, which typespace does not translate between.
-  Finalize refuses the pairing; `JsonSchema08` works as before.
-* `GeneratedCrate::Schemars` is the schemars 1.x crate. Its canonical path is
-  `::schemars`, as `Schemars08`'s is, so
-  a typespace that requests both `JsonSchema` traits overrides at least one.
+* `TypespaceTrait::JsonSchema` now refers to version 1.x of schemars
+* `TypespaceTrait::JsonSchema08` was added to refer to version 0.8 of schemars
+* Similarly for `GeneratedCrate::Schemars` and `GeneratedCrate::Schemars08`
 * Requesting both `JsonSchema` and `JsonSchema08` on one typespace fails
-  `finalize`: `Error::JsonSchemaPathsCoincide` when both render schemars under
-  one path, and otherwise `Error::BothJsonSchemaTraits`, since a type carries
-  one `#[schemars(crate = "..")]` attribute and the 0.8 derive has no
-  `schemars08` helper attribute of its own. The second refusal goes when it
-  does.
+  `finalize` with `Error::BothJsonSchemaTraits`
 * A JSON schema constraint reported under `JsonSchema` (1.x) is embedded as
   supplied; no keyword is checked against the 2020-12 vocabulary. The
   `JsonSchema08` check is unchanged.
 * A type that derives from an overridden `serde` or schemars crate path
   carries the derive's `#[serde(crate = "..")]` or `#[schemars(crate = "..")]`
   attribute, so the derive's expansion compiles against the configured path.
-  Output under the canonical paths is unchanged.
 
 ## [0.1.4] - 2026-11-23
 

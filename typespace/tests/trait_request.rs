@@ -92,46 +92,28 @@ fn json_schema_traits_read_back_unambiguously() {
 }
 
 /// Requesting both `JsonSchema` traits under the canonical schemars path
-/// is refused, naming both and the path; with the paths apart, it is
-/// refused over the derive's single crate attribute.
+/// is refused, and so is requesting them with the paths apart: a type
+/// carries one crate attribute for its schemars derive.
 #[test]
 fn both_json_schema_traits_are_refused() {
     let both = Settings::minimal()
         .with_required_trait(TypespaceTrait::JsonSchema08)
         .with_desired_trait(TypespaceTrait::JsonSchema);
-    let builder = typespace_builder!(both.clone(), {
-        struct Thing {
-            count: u32,
-        }
-    });
-    let Err(Error::JsonSchemaPathsCoincide {
-        first,
-        second,
-        path,
-    }) = builder.finalize(no_cycles)
-    else {
-        panic!("two JsonSchema traits under one path are refused");
-    };
-    assert_eq!(
-        (first, second, path.as_str()),
-        (
-            TypespaceTrait::JsonSchema08,
-            TypespaceTrait::JsonSchema,
-            "::schemars"
-        )
-    );
-
-    let apart = both.with_crate_path(GeneratedCrate::Schemars08, "::schemars08");
-    let builder = typespace_builder!(apart, {
-        struct Thing {
-            count: u32,
-        }
-    });
-    let Err(err) = builder.finalize(no_cycles) else {
-        panic!("two JsonSchema traits are refused");
-    };
-    assert!(matches!(err, Error::BothJsonSchemaTraits), "{err}");
-    assert!(err.to_string().contains("schemars08"), "{err}");
+    let apart = both
+        .clone()
+        .with_crate_path(GeneratedCrate::Schemars08, "::schemars08");
+    for settings in [both, apart] {
+        let builder = typespace_builder!(settings, {
+            struct Thing {
+                count: u32,
+            }
+        });
+        let Err(err) = builder.finalize(no_cycles) else {
+            panic!("two JsonSchema traits are refused");
+        };
+        assert!(matches!(err, Error::BothJsonSchemaTraits), "{err}");
+        assert!(err.to_string().contains("schemars08"), "{err}");
+    }
 }
 
 /// Anything syn cannot read as a path is refused.
