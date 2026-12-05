@@ -1285,7 +1285,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
                         ArrayElements::Of { element, .. } => element,
                         ArrayElements::Unknown { .. } => {
                             unreachable!(
-                                "finalize refuses JsonSchema08 on a rest of unknown elements"
+                                "finalize refuses the JsonSchema traits on a rest of unknown elements"
                             )
                         }
                     };

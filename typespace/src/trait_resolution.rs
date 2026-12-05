@@ -785,17 +785,17 @@ where
                         Feasibility::IfAllChildren
                     }
                 }
-                // The impl describes the rest by its element type, in
-                // `additionalItems`, so that type needs the trait too. The
-                // rest itself is a child and provides the trait on its own
-                // terms, which for a container with an unconditional
+                // Either impl describes the rest by its element type, in
+                // `additionalItems` or `items`, so that type needs the trait
+                // too. The rest itself is a child and provides the trait on
+                // its own terms, which for a container with an unconditional
                 // provision says nothing about the element.
-                TypespaceTrait::JsonSchema08 => match rest {
+                TypespaceTrait::JsonSchema08 | TypespaceTrait::JsonSchema => match rest {
                     None => Feasibility::IfAllChildren,
                     Some(rest_id) => match crate::array_elements(types, rest_id) {
                         Some(ArrayElements::Of { element, .. }) => {
                             Feasibility::IfAllChildrenAnd(vec![Obligation {
-                                required: TypespaceTrait::JsonSchema08,
+                                required: trait_name,
                                 path: vec![
                                     PathStep {
                                         type_id: type_id.clone(),
@@ -1409,8 +1409,9 @@ where
             // that trait don't need to worry about wrapped types (as we do
             // above) only due to the traits that might appear here: Default,
             // FromStr, and Display--none of which propagate through a struct's
-            // optional Option fields--and JsonSchema08, whose one obligation
-            // names a tuple struct's rest element, never a property. For the
+            // optional Option fields--and the JsonSchema traits, whose one
+            // obligation names a tuple struct's rest element, never a
+            // property. For the
             // same reason, we don't need to consider supertraits because none
             // of those traits have any.
             for (trait_name, obligations) in some_children {
@@ -1420,6 +1421,7 @@ where
                         TypespaceTrait::FromStr,
                         TypespaceTrait::Default,
                         TypespaceTrait::JsonSchema08,
+                        TypespaceTrait::JsonSchema,
                     ]
                     .contains(&trait_name)
                 );
@@ -5215,6 +5217,47 @@ mod tests {
         );
         let ts = builder.finalize(no_cycles).unwrap();
         assert_eq!(built_traits(&ts, "Elementless"), trait_set([]));
+    }
+
+    /// The 1.x impl names the rest's element type the same way, so the
+    /// element's loss reaches the tuple struct for that trait too.
+    #[test]
+    fn probe_tuple_struct_rest_element_loss_reaches_the_tuple_under_schemars1() {
+        let builder = typespace_builder!(
+            minimal_with_desired([TypespaceTrait::JsonSchema]).with_vec_type(
+                ContainerType::new("super::OpaqueVec", [TypespaceTraitSet::empty()])
+                    .with_provision(TypespaceTrait::JsonSchema, TraitProvision::Always),
+            ),
+            {
+                native super::NoSchema: !JsonSchema;
+                struct Elementless(u32, #[flatten] Vec<super::NoSchema>);
+            }
+        );
+        let ts = builder.finalize(no_cycles).unwrap();
+        assert_eq!(built_traits(&ts, "Elementless"), trait_set([]));
+    }
+
+    /// A rest whose elements the schema cannot name is refused the 1.x
+    /// trait as it is the 0.8 one.
+    #[test]
+    fn tuple_struct_rest_of_unknown_elements_refuses_schemars1() {
+        let builder = typespace_builder!(
+            Settings::minimal().with_required_trait(TypespaceTrait::JsonSchema),
+            {
+                native super::Opaque: JsonSchema;
+                struct Behind(u32, #[flatten] super::Opaque);
+            }
+        );
+        let Err(Error::TraitConflicts { conflicts }) = builder.finalize(no_cycles) else {
+            panic!("expected finalize to refuse JsonSchema on an opaque rest");
+        };
+        assert_eq!(conflicts.len(), 1, "{conflicts:#?}");
+        assert_eq!(conflicts[0].offender, "Behind");
+        assert_eq!(conflicts[0].required, TypespaceTrait::JsonSchema);
+        assert!(matches!(
+            conflicts[0].reason,
+            OffenderReason::RestElementsUnknown { fixed: 1 }
+        ));
     }
 
     /// an alias to a container keeps unconditional Default.
