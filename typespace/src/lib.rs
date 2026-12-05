@@ -314,9 +314,8 @@ pub enum TypespaceTrait {
     /// map impls.
     ///
     /// `::schemars::JsonSchema` is the canonical path of both this trait
-    /// and `JsonSchema08`. [`TypespaceTrait::from_path`] reads that path as
-    /// `JsonSchema08`; this trait is requested by its bare name or by the
-    /// variant.
+    /// and `JsonSchema08`. [`TypespaceTrait::from_path`] reads that path, and
+    /// the bare name, as this trait; a consumer targeting 0.8 translates.
     JsonSchema,
 }
 
@@ -444,10 +443,10 @@ impl TypespaceTrait {
     /// its leading `::`, and the `core` synonym of a `std` path. Anything else
     /// is not a trait typespace models.
     ///
-    /// `::schemars::JsonSchema` names `JsonSchema08`, which is what every
-    /// derive written with that path means. The bare name `JsonSchema` names
-    /// the 1.x trait and the bare name `JsonSchema08` the 0.8 trait, so each
-    /// trait's [`Display`](std::fmt::Display) form reads back as itself.
+    /// Every form of `JsonSchema`, bare or by its `schemars` path, names the
+    /// 1.x trait. A consumer that targets schemars 0.8 translates that to
+    /// `JsonSchema08` itself; the bare name `JsonSchema08` also names it, so
+    /// each trait's [`Display`](std::fmt::Display) form reads back as itself.
     pub fn from_path(path: &str) -> Option<Self> {
         // We compare parsed segments so that any token spacing matches, such
         // as the `schemars :: JsonSchema` that `ToTokens` produces.
@@ -464,9 +463,10 @@ impl TypespaceTrait {
             .collect::<Option<Vec<_>>>()?;
         Self::iter().find(|trait_| {
             let canonical = trait_.canonical_path()[2..].split("::").collect::<Vec<_>>();
-            // The 1.x trait shares its canonical path with `JsonSchema08`
-            // and is named by its bare name alone.
-            let by_path = *trait_ != TypespaceTrait::JsonSchema;
+            // `JsonSchema08` shares its canonical path with the 1.x trait,
+            // which the path names; `JsonSchema08` is named by its bare name
+            // alone.
+            let by_path = *trait_ != TypespaceTrait::JsonSchema08;
             (path.leading_colon.is_none() && segments == [trait_.to_string()])
                 || (by_path && segments == canonical)
                 || (by_path

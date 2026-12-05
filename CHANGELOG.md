@@ -25,9 +25,8 @@
   draft 2020-12 (a tuple's fixed elements are `prefixItems` and its rest is
   `items`). Note the name flip from the rename above: the `TraitSpec` string
   `JsonSchema` means schemars 1.x and `JsonSchema08` means schemars 0.8. The
-  path
-  `::schemars::JsonSchema` is read as `JsonSchema08`, which is what every
-  derive written with it means.
+  path `::schemars::JsonSchema` is read as `JsonSchema` too; a consumer that
+  targets schemars 0.8 translates the request to `JsonSchema08` itself.
 * A newtype with a JSON schema constraint cannot request `JsonSchema`
   (schemars 1.x): the constraint is written in draft-07 and the 1.x impl
   reports a 2020-12 document, which typespace does not translate between.

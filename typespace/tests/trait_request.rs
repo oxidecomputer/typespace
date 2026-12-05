@@ -72,8 +72,8 @@ fn json_schema_traits_read_back_unambiguously() {
     for (spelling, trait_) in [
         ("JsonSchema", TypespaceTrait::JsonSchema),
         ("JsonSchema08", TypespaceTrait::JsonSchema08),
-        ("::schemars::JsonSchema", TypespaceTrait::JsonSchema08),
-        ("schemars::JsonSchema", TypespaceTrait::JsonSchema08),
+        ("::schemars::JsonSchema", TypespaceTrait::JsonSchema),
+        ("schemars::JsonSchema", TypespaceTrait::JsonSchema),
     ] {
         assert_eq!(
             TypespaceTrait::from_path(spelling),
@@ -182,14 +182,17 @@ fn from_path_ignores_token_spacing() {
         ":: schemars :: JsonSchema",
         "::schemars::JsonSchema",
         "schemars::JsonSchema",
-        " JsonSchema08 ",
     ] {
         assert_eq!(
             TypespaceTrait::from_path(spelling),
-            Some(TypespaceTrait::JsonSchema08),
+            Some(TypespaceTrait::JsonSchema),
             "{spelling}"
         );
     }
+    assert_eq!(
+        TypespaceTrait::from_path(" JsonSchema08 "),
+        Some(TypespaceTrait::JsonSchema08)
+    );
     assert_eq!(
         TypespaceTrait::from_path("core :: cmp :: Ord"),
         Some(TypespaceTrait::Ord)
