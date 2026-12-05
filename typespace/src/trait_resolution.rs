@@ -616,11 +616,9 @@ pub(crate) fn leaf_provides<Id>(
 enum Feasibility<Id> {
     /// The type derives the trait as long as every contained child does.
     IfAllChildren,
-    /// Every contained child, and these further types, which the impl
-    /// names without their being children of the type.
-    IfAllChildrenAnd(Vec<Obligation<Id>>),
-    /// The type requires some (or none! but usually not all) of its children
-    /// to implement the trait.
+    /// The type requires the trait of exactly these types: some (or none!
+    /// but usually not all) of its children, and any type its impl names
+    /// that is not a child.
     IfSomeChildren(Vec<Obligation<Id>>),
     /// No derive and no manual impl exists for this kind of type and trait;
     /// the reason is the one a [`TraitConflict`] reports if the trait was
@@ -788,17 +786,21 @@ where
                 // JsonSchema describes the rest by its element type (in
                 // `additionalItems` pre-2020-12 or `items` in 2020-12 and
                 // later), so that type needs the JsonSchema as well (the
-                // specific flavor of JsonSchema).
-
-                // The rest itself is a child
-                // and provides the trait on
-                // its own terms, which for a container with an unconditional
-                // provision says nothing about the element.
-                TypespaceTrait::JsonSchema08 | TypespaceTrait::JsonSchema => match rest {
-                    None => Feasibility::IfAllChildren,
-                    Some(rest_id) => match crate::array_elements(types, rest_id) {
-                        Some(ArrayElements::Of { element, .. }) => {
-                            Feasibility::IfAllChildrenAnd(vec![Obligation {
+                // specific flavor of JsonSchema). The impl names the fixed
+                // fields and the rest's element and never the rest itself,
+                // so those are the obligations. The rest, a child, provides
+                // the trait on its own terms, and nothing here depends on
+                // that.
+                TypespaceTrait::JsonSchema08 | TypespaceTrait::JsonSchema => {
+                    let field_obligations = fields.iter().map(|field_id| Obligation {
+                        required: trait_name,
+                        path: one_hop(type_id, Relation::Element),
+                        target: field_id.clone(),
+                    });
+                    let rest_obligation = match rest {
+                        None => None,
+                        Some(rest_id) => match crate::array_elements(types, rest_id) {
+                            Some(ArrayElements::Of { element, .. }) => Some(Obligation {
                                 required: trait_name,
                                 path: vec![
                                     PathStep {
@@ -811,18 +813,21 @@ where
                                     },
                                 ],
                                 target: element.clone(),
-                            }])
-                        }
-                        Some(ArrayElements::Unknown { .. }) => {
-                            Feasibility::Impossible(OffenderReason::RestElementsUnknown {
-                                fixed: fields.len(),
-                            })
-                        }
-                        None => unreachable!(
-                            "check_type_structure refused a rest that is not a sequence"
-                        ),
-                    },
-                },
+                            }),
+                            Some(ArrayElements::Unknown { .. }) => {
+                                return Feasibility::Impossible(
+                                    OffenderReason::RestElementsUnknown {
+                                        fixed: fields.len(),
+                                    },
+                                );
+                            }
+                            None => unreachable!(
+                                "check_type_structure refused a rest that is not a sequence"
+                            ),
+                        },
+                    };
+                    Feasibility::IfSomeChildren(field_obligations.chain(rest_obligation).collect())
+                }
                 _ => Feasibility::IfAllChildren,
             }
         }
@@ -1321,11 +1326,6 @@ where
                             );
                         }
                     }
-                    Feasibility::IfAllChildrenAnd(obligations) => {
-                        built_traits.add(trait_name);
-                        all_children.push(trait_name);
-                        some_children.push((trait_name, obligations));
-                    }
                     Feasibility::IfSomeChildren(obligations) => {
                         built_traits.add(trait_name);
                         if !obligations.is_empty() {
@@ -1413,10 +1413,10 @@ where
             // that trait don't need to worry about wrapped types (as we do
             // above) only due to the traits that might appear here: Default,
             // FromStr, and Display--none of which propagate through a struct's
-            // optional Option fields--and JsonSchema, whose one obligation
-            // names a tuple struct's rest element, never a property. For the
-            // same reason, we don't need to consider supertraits because none
-            // of those traits have any.
+            // optional Option fields--and JsonSchema, whose obligations name
+            // a tuple struct's fields and its rest's element, none of them a
+            // property. For the same reason, we don't need to consider
+            // supertraits because none of those traits have any.
             for (trait_name, obligations) in some_children {
                 assert!(
                     &[
@@ -1868,13 +1868,12 @@ where
             },
         )
     };
-    let all_children_have = |obligations: &[Obligation<Id>]| {
+    let all_children_have = || {
         let charges_met = trait_name != TypespaceTrait::Deserialize
             || deserialize_charges(type_id, ty, types, settings, default_checks)
                 .iter()
                 .all(|(_, obligation)| obligations_met(std::slice::from_ref(obligation)));
         charges_met
-            && obligations_met(obligations)
             && classify_edges(ty, types, settings)
                 .into_iter()
                 .all(|edge| match edge {
@@ -1896,8 +1895,7 @@ where
             // Granting Deserialize also requires what #[serde(default)] and
             // the defaults:: functions call: the same requirements the
             // required phase applies when the trait arrives.
-            Feasibility::IfAllChildren => all_children_have(&[]),
-            Feasibility::IfAllChildrenAnd(obligations) => all_children_have(&obligations),
+            Feasibility::IfAllChildren => all_children_have(),
             // Each obligation names the trait its target must have,
             // which is not always the trait being asked about here: a
             // default value renders inside one impl and may oblige
@@ -2007,7 +2005,8 @@ fn desired_resolution<Id>(
     // An inverse lookup table from child to parents. A type whose impl
     // names a type that is not its child, a tuple struct's rest element,
     // is a parent of that type as well, so the element's loss reaches
-    // the impl even when the child between them keeps the trait.
+    // the impl even when the child between them keeps the trait. The
+    // other obligations name children, already referrers' entries.
     let referrers = types.iter().fold(
         BTreeMap::<_, Vec<_>>::new(),
         |mut referrers, (type_id, ty)| {
@@ -2016,7 +2015,7 @@ fn desired_resolution<Id>(
             }
             if ty.is_named() {
                 for trait_name in desired.iter() {
-                    if let Feasibility::IfAllChildrenAnd(obligations) =
+                    if let Feasibility::IfSomeChildren(obligations) =
                         feasibility(types, type_id, ty, *trait_name, settings, default_checks)
                     {
                         for obligation in obligations {
@@ -5238,6 +5237,48 @@ mod tests {
         );
         let ts = builder.finalize(no_cycles).unwrap();
         assert_eq!(built_traits(&ts, "Elementless"), trait_set([]));
+    }
+
+    /// The impl names the rest's element, never the rest, so a rest
+    /// container that provides no JsonSchema of its own does not cost
+    /// the tuple struct the trait.
+    #[test]
+    fn tuple_struct_rest_need_not_have_json_schema() {
+        let builder = typespace_builder!(
+            Settings::minimal()
+                .with_required_trait(TypespaceTrait::JsonSchema08)
+                .with_vec_type(
+                    ContainerType::new("super::NoSchemaVec", [TypespaceTraitSet::empty()])
+                        .with_provision(TypespaceTrait::JsonSchema08, TraitProvision::Never),
+                ),
+            {
+                struct Elements(u32, #[flatten] Vec<u32>);
+            }
+        );
+        let ts = builder.finalize(no_cycles).unwrap();
+        assert!(built_traits(&ts, "Elements").contains(&TypespaceTrait::JsonSchema08));
+    }
+
+    /// The element is reached once, by the obligation, since the rest is
+    /// not asked for the trait: one conflict, not one per route.
+    #[test]
+    fn tuple_struct_rest_element_conflict_reports_once() {
+        let builder = typespace_builder!(
+            Settings::minimal().with_required_trait(TypespaceTrait::JsonSchema08),
+            {
+                native super::NoSchema: !JsonSchema08;
+                struct Elementless(u32, #[flatten] Vec<super::NoSchema>);
+            }
+        );
+        let Err(Error::TraitConflicts { conflicts }) = builder.finalize(no_cycles) else {
+            panic!("expected finalize to refuse JsonSchema on the element");
+        };
+        assert_eq!(conflicts.len(), 1, "{conflicts:#?}");
+        assert_eq!(conflicts[0].offender, "super::NoSchema");
+        assert_eq!(conflicts[0].path.len(), 2, "{conflicts:#?}");
+        assert_eq!(conflicts[0].path[0].type_id, "Elementless");
+        assert!(matches!(conflicts[0].path[0].relation, Relation::Element));
+        assert!(matches!(conflicts[0].path[1].relation, Relation::Element));
     }
 
     /// A rest whose elements the schema cannot name is refused the 1.x
