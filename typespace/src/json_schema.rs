@@ -92,22 +92,18 @@ pub(crate) enum Attribute<'a> {
     Fragment(&'a serde_json::Value),
 }
 
-/// An attribute as one schemars version states it.
+/// An attribute written for schemars 0.8.
 enum Rendered {
-    /// schemars 0.8: statements that edit `schema`, the inner type's
-    /// `SchemaObject`.
+    /// Statements that edit `schema`, the inner type's `SchemaObject`.
     Edits(TokenStream),
-    /// schemars 0.8: fields of a `SchemaObject` literal, after the
-    /// statements that compute them.
+    /// Fields of a `SchemaObject` literal, after the statements that
+    /// compute them.
     Fields {
         prelude: TokenStream,
         fields: TokenStream,
     },
-    /// schemars 0.8: a schema of its own.
+    /// A schema of its own.
     Schema(TokenStream),
-    /// schemars 1.x: the keywords the attribute sets, each with the tokens
-    /// of its `serde_json::Value`, inserted into the schema's object.
-    Inserts(Vec<(String, TokenStream)>),
 }
 
 /// The paths an impl writes for prelude items, per the [`Std`] setting.
@@ -169,10 +165,7 @@ impl JsonSchemaRepr<'_> {
         let schemars = out.crate_path(GeneratedCrate::Schemars);
         let inserts = attributes
             .iter()
-            .flat_map(|attribute| match attribute.render_1(out) {
-                Rendered::Inserts(inserts) => inserts,
-                _ => unreachable!("a schemars 1.x attribute is a set of inserts"),
-            })
+            .flat_map(|attribute| attribute.render_1(out))
             .map(|(keyword, value)| {
                 quote! {
                     schema.insert(#keyword.to_string(), #value);
@@ -590,9 +583,10 @@ impl Attribute<'_> {
 }
 
 impl Attribute<'_> {
-    /// The attribute as schemars 1.x states it: the keywords it sets, with
-    /// their values constructed as `serde_json::Value`s.
-    fn render_1(&self, out: &mut Outputspace) -> Rendered {
+    /// The attribute as schemars 1.x states it: the keywords it sets, each
+    /// with the tokens of its `serde_json::Value`, for insertion into the
+    /// schema's object.
+    fn render_1(&self, out: &mut Outputspace) -> Vec<(String, TokenStream)> {
         let serde_json = out.settings().crate_paths.tokens(GeneratedCrate::SerdeJson);
         let value =
             |value: serde_json::Value| crate::value_tokens::value_tokens(&value, &serde_json);
@@ -746,7 +740,7 @@ impl Attribute<'_> {
         if !inserts.is_empty() {
             out.crate_path(GeneratedCrate::SerdeJson);
         }
-        Rendered::Inserts(inserts)
+        inserts
     }
 }
 
