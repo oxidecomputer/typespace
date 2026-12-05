@@ -2498,33 +2498,6 @@ mod tests {
         assert_eq!(built_traits(&typespace, "Color"), expected);
     }
 
-    /// A `Never` field satisfies every trait `Settings::typical`
-    /// requires: `::json_serde::Absent` derives `Clone` and `Debug` and
-    /// hand-writes `Serialize` and `Deserialize` (see
-    /// json-serde/src/lib.rs), so a struct containing one finalizes
-    /// without conflicts and the field's own trait set matches the
-    /// struct's.
-    #[test]
-    fn never_field_satisfies_typical_settings() {
-        let builder = typespace_builder!(Settings::typical(), {
-            struct S {
-                gone: Optional<!>,
-            }
-        });
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        let expected = [
-            TypespaceTrait::Clone,
-            TypespaceTrait::Debug,
-            TypespaceTrait::Serialize,
-            TypespaceTrait::Deserialize,
-        ]
-        .into_iter()
-        .collect::<TypespaceTraitSet>();
-        assert_eq!(built_traits(&typespace, "S"), expected);
-    }
-
     /// Requiring a trait requires its supertraits: Ord alone expands
     /// to every comparison trait, or the emitted derive would not
     /// compile.
@@ -3737,40 +3710,6 @@ mod tests {
         );
     }
 
-    /// A map key keeps its phase-1 grant while its holder drops the trait.
-    #[test]
-    fn map_key_grant_is_untouched_by_a_desired_drop() {
-        let builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::Clone, TypespaceTrait::Eq]),
-            {
-                struct Key {
-                    name: String,
-                }
-
-                struct S {
-                    lookup: Map<Key, f64>,
-                }
-            }
-        );
-
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        assert_eq!(
-            built_traits(&typespace, "Key"),
-            trait_set([
-                TypespaceTrait::Clone,
-                TypespaceTrait::Eq,
-                TypespaceTrait::PartialEq,
-                TypespaceTrait::Ord,
-                TypespaceTrait::PartialOrd,
-            ])
-        );
-        assert_eq!(
-            built_traits(&typespace, "S"),
-            trait_set([TypespaceTrait::Clone])
-        );
-    }
-
     /// A tuple has no `Display` for a desired `Display` to cross.
     #[test]
     fn desired_display_not_available_through_tuple() {
@@ -3924,7 +3863,12 @@ mod tests {
         );
     }
 
-    /// `::json_serde::Absent` supplies the std traits it derives.
+    /// `::json_serde::Absent` supplies the std traits it derives. It also
+    /// satisfies every trait `Settings::typical` requires: it derives
+    /// `Clone` and `Debug` and hand-writes `Serialize` and `Deserialize`
+    /// (see json-serde/src/lib.rs), so a struct containing one finalizes
+    /// without conflicts and the field's own trait set matches the
+    /// struct's.
     #[test]
     fn desired_never_field_keeps_derived_std_traits() {
         let builder = typespace_builder!(
@@ -3951,9 +3895,29 @@ mod tests {
                 TypespaceTrait::Default,
             ])
         );
+
+        let builder = typespace_builder!(Settings::typical(), {
+            struct S {
+                gone: Optional<!>,
+            }
+        });
+
+        let typespace = builder.finalize(no_cycles).unwrap();
+
+        assert_eq!(
+            built_traits(&typespace, "S"),
+            trait_set([
+                TypespaceTrait::Clone,
+                TypespaceTrait::Debug,
+                TypespaceTrait::Serialize,
+                TypespaceTrait::Deserialize,
+            ])
+        );
     }
 
-    /// An untagged enum realizes `Display` only with single-payload variants.
+    /// An untagged enum realizes `Display` only with single-payload
+    /// variants: a tuple variant with two payloads or a struct variant
+    /// drops it.
     #[test]
     fn untagged_enum_display_needs_single_payload_variants() {
         let builder = typespace_builder!(
@@ -3964,23 +3928,7 @@ mod tests {
                     One(String),
                     Pair(String, String),
                 }
-            }
-        );
 
-        let typespace = builder.finalize(no_cycles).unwrap();
-
-        assert_eq!(
-            built_traits(&typespace, "E"),
-            trait_set([TypespaceTrait::Clone])
-        );
-    }
-
-    /// An untagged enum with a struct variant has no `Display`.
-    #[test]
-    fn desired_display_rejected_on_untagged_struct_variant() {
-        let builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::Clone, TypespaceTrait::Display]),
-            {
                 #[untagged]
                 enum U {
                     Text(String),
@@ -3991,10 +3939,13 @@ mod tests {
 
         let typespace = builder.finalize(no_cycles).unwrap();
 
-        assert_eq!(
-            built_traits(&typespace, "U"),
-            trait_set([TypespaceTrait::Clone])
-        );
+        for id in ["E", "U"] {
+            assert_eq!(
+                built_traits(&typespace, id),
+                trait_set([TypespaceTrait::Clone]),
+                "{id}"
+            );
+        }
     }
 
     /// A type that refers to itself keeps a desired trait.
@@ -4502,7 +4453,8 @@ mod tests {
     }
 
     /// a phase-1 grant on a map key supports desired Eq at another
-    /// holder of the key, while the map holder drops it.
+    /// holder of the key, while the map holder drops it. The key keeps
+    /// its phase-1 grant untouched by that drop.
     #[test]
     fn probe_grant_supports_desired_elsewhere() {
         let builder = typespace_builder!(
@@ -4522,6 +4474,16 @@ mod tests {
             }
         );
         let ts = builder.finalize(no_cycles).unwrap();
+        assert_eq!(
+            built_traits(&ts, "Key"),
+            trait_set([
+                TypespaceTrait::Clone,
+                TypespaceTrait::Eq,
+                TypespaceTrait::PartialEq,
+                TypespaceTrait::Ord,
+                TypespaceTrait::PartialOrd,
+            ])
+        );
         assert_eq!(
             built_traits(&ts, "HoldsKey"),
             trait_set([
