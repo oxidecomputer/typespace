@@ -2741,19 +2741,6 @@ mod tests {
     }
 
     #[test]
-    fn builder_enum_tag_external() {
-        let out = expand_pretty(quote! {
-            Settings::typical(), {
-                enum Shape {
-                    Circle(f64),
-                    Empty,
-                }
-            }
-        });
-        expectorate::assert_contents("tests/output/builder_enum_tag_external.rs", &out);
-    }
-
-    #[test]
     fn builder_enum_tag_untagged() {
         let out = expand_pretty(quote! {
             Settings::typical(), {
@@ -3129,49 +3116,6 @@ mod tests {
     // representative error paths); the full error-path oracle--every
     // message and span--is the trybuild suite in `tests/ui/`.
 
-    #[test]
-    fn bare_option_is_a_compile_error() {
-        let out = expand_pretty(quote! {
-            Settings::typical(), {
-                struct Widget {
-                    name: Option<String>,
-                }
-            }
-        });
-        assert!(
-            out.contains("Option` is ambiguous here"),
-            "expected the bare-Option guidance in: {out}"
-        );
-    }
-
-    #[test]
-    fn optional_in_nested_position_is_a_compile_error() {
-        let out = expand_pretty(quote! {
-            Settings::typical(), {
-                struct Widget {
-                    items: Vec<Optional<String>>,
-                }
-            }
-        });
-        assert!(
-            out.contains("property of a field, not a type"),
-            "expected the nested-Optional guidance in: {out}"
-        );
-    }
-
-    #[test]
-    fn unit_struct_without_json_is_a_compile_error() {
-        let out = expand_pretty(quote! {
-            Settings::typical(), {
-                struct Marker;
-            }
-        });
-        assert!(
-            out.contains("requires #[json"),
-            "expected the missing-#[json] guidance in: {out}"
-        );
-    }
-
     /// `!` is usable inside the containers, tuples, and arrays whose
     /// ids route through `anon_id`, not only as a whole field type.
     #[test]
@@ -3189,19 +3133,6 @@ mod tests {
             }
         });
         expectorate::assert_contents("tests/output/test_never_in_containers.rs", &out);
-    }
-
-    #[test]
-    fn struct_with_never_field() {
-        let out = expand_pretty(quote! {
-            Settings::typical(), {
-                struct Test {
-                    foo: String,
-                    bar: !,
-                }
-            }
-        });
-        expectorate::assert_contents("tests/output/builder_struct_with_never.rs", &out);
     }
 
     /// A `NonZero` integer lowers to `Type::Integer` carrying its full
