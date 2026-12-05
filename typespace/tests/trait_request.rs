@@ -64,9 +64,9 @@ fn a_bare_json_schema_is_refused() {
     ));
 }
 
-/// The two `JsonSchema` traits share a canonical path. The path names the
-/// 0.8 trait, each bare name names its own trait, and each trait's `Display`
-/// form reads back as itself.
+/// The two `JsonSchema` traits share a canonical path. The path and the bare
+/// name `JsonSchema` are the 1.x trait, the bare name `JsonSchema08` is the
+/// 0.8 trait, and each trait's `Display` form reads back as itself.
 #[test]
 fn json_schema_traits_read_back_unambiguously() {
     for (spelling, trait_) in [
