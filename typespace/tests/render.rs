@@ -1866,6 +1866,28 @@ fn test_never_in_vec() {
     }
 }
 
+// `Set<!>` makes the same "must be empty" claim as `Vec<!>`, through
+// the set container.
+#[test]
+fn test_never_in_set() {
+    let builder = typespace_builder!(never_settings(), {
+        struct SetHolder {
+            values: Set<!>,
+        }
+    });
+
+    let ts = builder.finalize(no_cycles).unwrap();
+
+    #[check_and_include("tests/output/test_never_in_set.rs", common::codespace(&ts).into_stream())]
+    fn inner() {
+        let empty = import::SetHolder { values: Vec::new() };
+        assert_eq!(serde_json::to_string(&empty).unwrap(), r#"{"values":[]}"#);
+        assert!(serde_json::from_str::<import::SetHolder>(r#"{"values":[]}"#).is_ok());
+        assert!(serde_json::from_str::<import::SetHolder>(r#"{"values":[null]}"#).is_err());
+        assert!(serde_json::from_str::<import::SetHolder>(r#"{"values":[1]}"#).is_err());
+    }
+}
+
 // `Map<String, !>` is a map that must be empty: no value can be
 // produced, so no entry can exist.
 #[test]
@@ -1986,6 +2008,52 @@ fn test_never_flattened_property() {
     };
     assert_eq!(type_name, "FlatHolder");
     assert_eq!(property, "gone");
+}
+
+// A `!` property in the Default state has no default to fall back to.
+#[test]
+fn test_never_default_property() {
+    let builder = typespace_builder!(never_settings(), {
+        struct DefaultHolder {
+            #[default]
+            value: !,
+        }
+    });
+
+    let Err(Error::NeverInValuePosition {
+        position,
+        name,
+        type_id,
+    }) = builder.finalize(no_cycles)
+    else {
+        panic!("expected finalize to fail with NeverInValuePosition");
+    };
+    assert_eq!(position, "property");
+    assert_eq!(name, "value");
+    assert_eq!(type_id, "DefaultHolder");
+}
+
+// A `!` property in the DefaultValue state cannot hold the given value.
+#[test]
+fn test_never_default_value_property() {
+    let builder = typespace_builder!(never_settings(), {
+        struct DefaultValueHolder {
+            #[default = null]
+            value: !,
+        }
+    });
+
+    let Err(Error::NeverInValuePosition {
+        position,
+        name,
+        type_id,
+    }) = builder.finalize(no_cycles)
+    else {
+        panic!("expected finalize to fail with NeverInValuePosition");
+    };
+    assert_eq!(position, "property");
+    assert_eq!(name, "value");
+    assert_eq!(type_id, "DefaultValueHolder");
 }
 
 // A whole-type default value cannot supply a value for an `Optional<!>`
@@ -4440,6 +4508,24 @@ fn test_default_value_float_rejects_out_of_range() {
     let builder = typespace_builder!(default_settings(), {
         #[default = 1e300]
         struct Small(f32);
+    });
+    let Err(err) = builder.finalize(no_cycles) else {
+        panic!("expected finalize to reject the default value");
+    };
+    assert!(matches!(err, Error::InvalidDefault { .. }), "{err:?}");
+}
+
+/// A newtype struct's default value is checked against its inner type.
+///
+/// The inner type here is an alias, so the alias has to forward for the
+/// mismatch to be found at all.
+#[test]
+fn test_default_value_newtype_rejects_inner_mismatch() {
+    let builder = typespace_builder!(default_settings(), {
+        type Count = u32;
+
+        #[default = "3"]
+        struct Counted(Count);
     });
     let Err(err) = builder.finalize(no_cycles) else {
         panic!("expected finalize to reject the default value");
