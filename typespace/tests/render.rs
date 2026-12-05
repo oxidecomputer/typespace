@@ -19,7 +19,7 @@ use typespace_test_macro::{check_and_include, typespace_builder};
 
 mod common;
 
-/// Alias for tests to validate changing the crate path.
+/// Aliases for tests to validate changing the crate path.
 use schemars as my_schemars;
 use serde as my_serde;
 use serde_json as json_values;

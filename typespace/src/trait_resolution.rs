@@ -787,10 +787,10 @@ where
                 // `additionalItems` pre-2020-12 or `items` in 2020-12 and
                 // later), so that type needs the JsonSchema as well (the
                 // specific flavor of JsonSchema). The impl names the fixed
-                // fields and the rest's element and never the rest itself,
-                // so those are the obligations. The rest, a child, provides
-                // the trait on its own terms, and nothing here depends on
-                // that.
+                // fields and the rest's element, but never the rest type
+                // itself. The rest type--though technically a child--provides
+                // the trait on its own terms, unaffected by this parent's
+                // JsonSchema requirement.
                 TypespaceTrait::JsonSchema08 | TypespaceTrait::JsonSchema => {
                     let field_obligations = fields.iter().map(|field_id| Obligation {
                         required: trait_name,

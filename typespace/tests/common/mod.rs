@@ -120,7 +120,7 @@ pub fn has_impl(file: &syn::File, trait_name: &str, type_name: &str) -> bool {
     })
 }
 
-/// The name rendered code uses for a trait: the last segment of its
+/// The name that rendered code uses for a trait: the last segment of its
 /// canonical path, which is `JsonSchema` for both `JsonSchema08` and
 /// `JsonSchema`.
 pub fn rust_name(trait_: &typespace::TypespaceTrait) -> &'static str {
