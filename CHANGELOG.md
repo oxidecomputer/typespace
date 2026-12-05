@@ -4,7 +4,7 @@
 
 * `TypespaceTrait::JsonSchema` now refers to version 1.x of schemars.
   Existing requests for schemars 0.8 should change to `JsonSchema08`; the
-  `TraitSpec` text `JsonSchema` and `::schemars::JsonSchema` tranlate to the
+  `TraitSpec` text `JsonSchema` and `::schemars::JsonSchema` translate to the
   1.x trait.
 * `TypespaceTrait::JsonSchema08` refers to version 0.8 of schemars.
 * Similarly for `GeneratedCrate::Schemars` and `GeneratedCrate::Schemars08`.
