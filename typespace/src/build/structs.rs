@@ -1267,61 +1267,62 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
         // Do we only want to do this if `rest` is Some? Or do we want to err
         // on the side of more generated and less derive impls?
         let json_schema_impls = if let Some(json_schemas) = traits.remove_json_schema() {
-            json_schemas.into_iter().map(|json_schema| {
-                let len = fields.len();
+            let len = fields.len();
 
-                // The rest's elements are described by their type in
-                // `additionalItems`; finalize granted the trait only when that
-                // type is one the walk names and it has the trait too.
-                let (rest_elements, min, max) = match rest.as_ref() {
-                    None => (None, len, Some(len)),
-                    Some(rest_id) => {
-                        let elements = typespace
-                            .array_elements(rest_id)
-                            .expect("finalize checked that the rest is a sequence");
-                        let (rest_min, rest_max) = elements.bounds();
-                        let rest_element_id = match elements {
-                            ArrayElements::Of { element, .. } => element,
-                            ArrayElements::Unknown { .. } => {
-                                unreachable!(
-                                    "finalize refuses JsonSchema08 on a rest of unknown elements"
-                                )
-                            }
-                        };
-                        (
-                            Some(typespace.render_ident(rest_element_id, out)),
-                            len + rest_min,
-                            rest_max.map(|max| len + max),
-                        )
-                    }
-                };
-
-                let default = default.as_ref().map(|JsonValue(value)| {
-                    let serde_json = out.crate_path(GeneratedCrate::SerdeJson);
-                    crate::value_tokens::value_tokens(value, &serde_json)
-                });
-
-                JsonSchemaImpl {
-                    type_ident: &name_ident,
-                    name,
-                    base: Base::Fresh,
-                    attributes: vec![
-                        Attribute::Metadata {
-                            title: Some(name),
-                            description: description.as_deref(),
-                            default,
-                        },
-                        Attribute::Tuple {
-                            fields: &field_ident,
-                            rest: rest_elements,
-                            min,
-                            max,
-                        },
-                    ],
+            // The rest's elements are described by their type in
+            // `additionalItems`; finalize granted the trait only when that
+            // type is one the walk names and it has the trait too.
+            let (rest_elements, min, max) = match rest.as_ref() {
+                None => (None, len, Some(len)),
+                Some(rest_id) => {
+                    let elements = typespace
+                        .array_elements(rest_id)
+                        .expect("finalize checked that the rest is a sequence");
+                    let (rest_min, rest_max) = elements.bounds();
+                    let rest_element_id = match elements {
+                        ArrayElements::Of { element, .. } => element,
+                        ArrayElements::Unknown { .. } => {
+                            unreachable!(
+                                "finalize refuses JsonSchema08 on a rest of unknown elements"
+                            )
+                        }
+                    };
+                    (
+                        Some(typespace.render_ident(rest_element_id, out)),
+                        len + rest_min,
+                        rest_max.map(|max| len + max),
+                    )
                 }
-                .render(json_schema, out)
-            })
-            .collect()
+            };
+
+            let default_value = default.as_ref().map(|JsonValue(value)| {
+                let serde_json = out.crate_path(GeneratedCrate::SerdeJson);
+                crate::value_tokens::value_tokens(value, &serde_json)
+            });
+
+            let json_schema_repr = JsonSchemaImpl {
+                type_ident: &name_ident,
+                name,
+                base: Base::Fresh,
+                attributes: vec![
+                    Attribute::Metadata {
+                        title: Some(name),
+                        description: description.as_deref(),
+                        default: default_value,
+                    },
+                    Attribute::Tuple {
+                        fields: &field_ident,
+                        rest: rest_elements,
+                        min,
+                        max,
+                    },
+                ],
+            };
+
+            json_schemas
+                .into_iter()
+                .map(|json_schema| json_schema_repr.render(json_schema, out))
+                .collect()
         } else {
             Vec::new()
         };

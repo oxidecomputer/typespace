@@ -139,7 +139,7 @@ impl StdPaths {
 
 impl JsonSchemaImpl<'_> {
     /// The impl for one `JsonSchema` trait.
-    pub(crate) fn render(self, trait_: TypespaceTrait, out: &mut Outputspace) -> TokenStream {
+    pub(crate) fn render(&self, trait_: TypespaceTrait, out: &mut Outputspace) -> TokenStream {
         match trait_ {
             TypespaceTrait::JsonSchema08 => self.render_08(out),
             _ => unreachable!("{trait_} is not a JsonSchema trait; step 2 adds JsonSchema"),
@@ -147,7 +147,7 @@ impl JsonSchemaImpl<'_> {
     }
 
     /// The impl, for schemars 0.8.
-    fn render_08(self, out: &mut Outputspace) -> TokenStream {
+    fn render_08(&self, out: &mut Outputspace) -> TokenStream {
         let Self {
             type_ident,
             name,
