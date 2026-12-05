@@ -75,6 +75,7 @@ fn a_declaration_answers_every_trait() {
         (Serialize, IfParameters),
         (Deserialize, IfParameters),
         (JsonSchema08, IfParameters),
+        (JsonSchema, IfParameters),
         (Display, Never),
         (FromStr, Never),
         (Eq, IfParameters),
@@ -289,8 +290,8 @@ fn cardinality_mismatch_is_rejected_at_finalization() {
 // where RawKey declares neither JsonSchema08 nor anything else beyond the
 // serde four. Under schemars 0.8 the derive compiles anyway, since its
 // map impls bound only the value; under 1.x the key is bound and the
-// refusal is right. typespace has one JsonSchema08 trait for both and
-// states the stronger form, so this refusal is deliberate.
+// refusal is right. typespace's `JsonSchema08` states the stronger form
+// so the two traits agree, and this refusal is deliberate.
 #[test]
 fn json_schema_demanded_of_map_key() {
     let settings = Settings::minimal().with_required_trait(TypespaceTrait::JsonSchema08);

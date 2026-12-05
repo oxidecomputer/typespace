@@ -374,7 +374,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Enum<Id> {
         let every_variant_is_unit = self.every_variant_is_unit();
 
         let serde_derives = SerdeDerives::new(&derived_traits);
-        let mut serde = serde_derives.attrs();
+        let mut serde = serde_derives.item_attrs(out);
         serde.extend(match tag_type {
             EnumTagType::External => Vec::new(),
             EnumTagType::Internal { tag } => vec![quote! { tag = #tag }],
@@ -422,7 +422,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Enum<Id> {
                     details,
                 } = variant;
                 let variant_ident = format_ident!("{}", rust_name);
-                let mut variant_serde = serde_derives.attrs();
+                let mut variant_serde = serde_derives.variant_attrs();
                 variant_serde.extend(rename.as_ref().map(|n| quote! { rename = #n }));
                 let rustdoc = description.as_ref().map(|desc| quote! { #[doc = #desc] });
 

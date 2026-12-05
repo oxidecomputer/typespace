@@ -4,7 +4,7 @@
 //! settings methods that take them.
 
 use typespace::error::{Error, OffenderReason, RequirementOrigin};
-use typespace::settings::{ForeignTrait, Settings, TraitSpec};
+use typespace::settings::{ForeignTrait, GeneratedCrate, Settings, TraitSpec};
 use typespace::{TypespaceTrait, no_cycles};
 use typespace_test_macro::{check_and_include, typespace_builder};
 
@@ -48,17 +48,72 @@ fn a_bare_identifier_is_foreign() {
     assert_eq!(path_of(&derive), "Deftly");
 }
 
-/// A bare `JsonSchema` is every schemars version's trait name and none in
-/// particular, so it is neither foreign nor a modeled trait.
+/// A bare `JsonSchema` is the schemars 1.x trait typespace models, so it is
+/// not a foreign derive.
 #[test]
 fn a_bare_json_schema_is_refused() {
     let err = ForeignTrait::new("JsonSchema").unwrap_err();
     assert!(
         err.reason
-            .contains("with_required_trait(TypespaceTrait::JsonSchema08)"),
+            .contains("with_required_trait(TypespaceTrait::JsonSchema)"),
         "{err}"
     );
-    assert!(TraitSpec::parse("JsonSchema").is_err());
+    assert!(matches!(
+        TraitSpec::parse("JsonSchema"),
+        Ok(TraitSpec::Known(TypespaceTrait::JsonSchema))
+    ));
+}
+
+/// The two `JsonSchema` traits share a canonical path. The path names the
+/// 0.8 trait, each bare name names its own trait, and each trait's `Display`
+/// form reads back as itself.
+#[test]
+fn json_schema_traits_read_back_unambiguously() {
+    for (spelling, trait_) in [
+        ("JsonSchema", TypespaceTrait::JsonSchema),
+        ("JsonSchema08", TypespaceTrait::JsonSchema08),
+        ("::schemars::JsonSchema", TypespaceTrait::JsonSchema),
+        ("schemars::JsonSchema", TypespaceTrait::JsonSchema),
+    ] {
+        assert_eq!(
+            TypespaceTrait::from_path(spelling),
+            Some(trait_),
+            "{spelling}"
+        );
+        assert!(
+            matches!(TraitSpec::parse(spelling), Ok(TraitSpec::Known(t)) if t == trait_),
+            "{spelling}"
+        );
+    }
+    for trait_ in [TypespaceTrait::JsonSchema, TypespaceTrait::JsonSchema08] {
+        assert_eq!(TypespaceTrait::from_path(&trait_.to_string()), Some(trait_));
+        assert_eq!(trait_.canonical_path(), "::schemars::JsonSchema");
+    }
+}
+
+/// Requesting both `JsonSchema` traits under the canonical schemars path
+/// is refused, and so is requesting them with the paths apart: a type
+/// carries one crate attribute for its schemars derive.
+#[test]
+fn both_json_schema_traits_are_refused() {
+    let both = Settings::minimal()
+        .with_required_trait(TypespaceTrait::JsonSchema08)
+        .with_desired_trait(TypespaceTrait::JsonSchema);
+    let apart = both
+        .clone()
+        .with_crate_path(GeneratedCrate::Schemars08, "::schemars08");
+    for settings in [both, apart] {
+        let builder = typespace_builder!(settings, {
+            struct Thing {
+                count: u32,
+            }
+        });
+        let Err(err) = builder.finalize(no_cycles) else {
+            panic!("two JsonSchema traits are refused");
+        };
+        assert!(matches!(err, Error::BothJsonSchemaTraits), "{err}");
+        assert!(err.to_string().contains("schemars08"), "{err}");
+    }
 }
 
 /// Anything syn cannot read as a path is refused.
@@ -109,14 +164,17 @@ fn from_path_ignores_token_spacing() {
         ":: schemars :: JsonSchema",
         "::schemars::JsonSchema",
         "schemars::JsonSchema",
-        " JsonSchema08 ",
     ] {
         assert_eq!(
             TypespaceTrait::from_path(spelling),
-            Some(TypespaceTrait::JsonSchema08),
+            Some(TypespaceTrait::JsonSchema),
             "{spelling}"
         );
     }
+    assert_eq!(
+        TypespaceTrait::from_path(" JsonSchema08 "),
+        Some(TypespaceTrait::JsonSchema08)
+    );
     assert_eq!(
         TypespaceTrait::from_path("core :: cmp :: Ord"),
         Some(TypespaceTrait::Ord)

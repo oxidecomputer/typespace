@@ -30,6 +30,7 @@ expectorate = { workspace = true }
 json-serde = { workspace = true }
 newline-converter = { workspace = true }
 prettyplease = { workspace = true }
+schemars1 = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 typespace-test-macro = { path = "../typespace-test-macro" }
 url = { workspace = true, features = ["serde"] }

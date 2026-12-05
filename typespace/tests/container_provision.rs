@@ -957,8 +957,11 @@ fn a_forwarded_set_stays_closed() {
 // says it against the real impls rather than against a table.
 #[test]
 fn a_json_value_map_grants_only_what_serde_json_map_has() {
+    // One typespace requests one JsonSchema trait; the 0.8 one stands in
+    // for both here, since the derive is the same under both.
     let settings = all_traits()
         .into_iter()
+        .filter(|trait_| *trait_ != TypespaceTrait::JsonSchema)
         .fold(Settings::minimal(), |settings, trait_| {
             settings.with_desired_trait(trait_)
         });

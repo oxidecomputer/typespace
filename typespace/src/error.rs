@@ -327,6 +327,21 @@ where
         trait_: TypespaceTrait,
     },
 
+    /// Both `JsonSchema` traits are requested.
+    ///
+    /// A derived `JsonSchema` impl refers to schemars by the path in the
+    /// type's `#[schemars(crate = "..")]` attribute, and the type carries
+    /// one such attribute. The 0.8 derive reads no `schemars08` helper
+    /// attribute that would name its crate apart from the 1.x one, so one
+    /// typespace implements one schemars version.
+    #[error(
+        "`JsonSchema` (schemars 1.x) and `JsonSchema08` (schemars 0.8) are \
+         both requested; a type's `#[schemars(crate = \"..\")]` attribute names \
+         one schemars crate and the 0.8 derive has no `schemars08` helper \
+         attribute of its own, so a typespace implements one schemars version"
+    )]
+    BothJsonSchemaTraits,
+
     /// A native type states obligations for the wrong number of type
     /// parameters.
     #[error(
@@ -598,6 +613,13 @@ impl<Id: std::fmt::Display> std::fmt::Display for TraitConflict<Id> {
                  `FromStr` would try the variants in order, and the \
                  payload of its variant `{variant}` parses every string"
             )?,
+            OffenderReason::SchemaConstraintUnderSchemars1 => write!(
+                f,
+                "the newtype with id `{offender}` cannot implement the \
+                 required trait `{required}`: its JSON schema constraint is \
+                 written in draft-07 and a schemars 1.x impl reports a \
+                 2020-12 document; typespace does not translate between them"
+            )?,
             OffenderReason::SchemaKeyword { keyword } => write!(
                 f,
                 "the newtype with id `{offender}` cannot implement the \
@@ -864,11 +886,18 @@ pub enum OffenderReason {
     /// type in `additionalItems`, so a rest with no nameable element
     /// type has no faithful description. Give the rest a type the walk
     /// can see into, a `Vec` say, or do not ask this type for
-    /// `JsonSchema08`.
+    /// `JsonSchema`.
     RestElementsUnknown {
         /// The number of fixed fields before the rest.
         fixed: usize,
     },
+
+    /// A newtype constrained by a JSON schema asked for `JsonSchema`
+    /// (schemars 1.x). The constraint is written in draft-07 and the 1.x
+    /// impl reports a 2020-12 document, and typespace does not yet
+    /// translate between them. Ask the type for `JsonSchema08`, or do not
+    /// ask it for `JsonSchema`.
+    SchemaConstraintUnderSchemars1,
 }
 
 /// The subject of an [`Error::InvalidFlatten`] message: the type, or the

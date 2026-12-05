@@ -197,8 +197,8 @@ pub fn check_and_include(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// A native declares only the traits it lists: `native P: Ord;` declares
 /// `Ord`, and neither `PartialOrd` nor `Eq`. The names it accepts are
 /// typespace's trait vocabulary: `Clone`, `Debug`, `Serialize`,
-/// `Deserialize`, `JsonSchema08`, `Display`, `FromStr`, `Eq`, `PartialEq`,
-/// `Ord`, `PartialOrd`, `Hash`, and `Default`.
+/// `Deserialize`, `JsonSchema08`, `JsonSchema`, `Display`, `FromStr`, `Eq`,
+/// `PartialEq`, `Ord`, `PartialOrd`, `Hash`, and `Default`.
 ///
 /// A bound can also leave a trait explicitly unspecified: `?Tr` marks `Tr` as
 /// unknown, and `..` marks every trait the list does not name unknown. A

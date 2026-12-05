@@ -2,23 +2,27 @@
 
 ## Next
 
-* `JsonSchema` is refused for a tuple struct whose rest elements it cannot
-  describe, rather than emitted with `additionalItems: true`
-* `Settings` loses `serde::Deserialize`
+* `TypespaceTrait::JsonSchema` now refers to version 1.x of schemars.
+  Existing requests for schemars 0.8 should change to `JsonSchema08`; the
+  `TraitSpec` text `JsonSchema` and `::schemars::JsonSchema` translate to the
+  1.x trait.
+* `TypespaceTrait::JsonSchema08` refers to version 0.8 of schemars.
+* Similarly for `GeneratedCrate::Schemars` and `GeneratedCrate::Schemars08`.
+* Requesting both `JsonSchema` and `JsonSchema08` on one typespace fails
+  `finalize` with `Error::BothJsonSchemaTraits`.
+* A JSON schema constraint under `JsonSchema` (1.x) is refused at `finalize`;
+  under `JsonSchema08` it is reported as before.
+* A type that derives from an overridden `serde` or `schemars` crate path
+  includes the `#[serde(crate = "..")]` or `#[schemars(crate = "..")]`
+  attribute.
+* `JsonSchema` and `JsonSchema08` are refused for a tuple struct whose rest
+  elements it cannot describe.
+* `Settings` loses `serde::Deserialize`.
 * `Default` is no longer claimed for `::std::num::NonZero*` integers (because
-  they don't implement it)
+  they don't implement it).
 * A string length or item count bound past `u32::MAX`, which schemars 0.8
   cannot represent, is omitted from the `JsonSchema` impl rather than
-  truncated
-* `TypespaceTrait::JsonSchema` is now `TypespaceTrait::JsonSchema08`, naming
-  schemars 0.8's `JsonSchema` trait, and `GeneratedCrate::Schemars` is now
-  `GeneratedCrate::Schemars08`. This breaks typespace's API: the variants and
-  the `TraitSpec` string (`JsonSchema`, now `JsonSchema08`) change. A derive
-  written as `schemars::JsonSchema` is still recognized, and generated output
-  is unchanged.
-* `TypespaceTraitSet::json_schema` lists the `JsonSchema` traits in a set and
-  `remove_json_schema` removes and returns them. A bare `JsonSchema` is not a
-  foreign derive: it names no schemars version.
+  truncated.
 
 ## [0.1.4] - 2026-11-23
 

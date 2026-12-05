@@ -96,8 +96,8 @@ pub(crate) enum Attribute<'a> {
 enum Rendered {
     /// Statements that edit `schema`, the inner type's `SchemaObject`.
     Edits(TokenStream),
-    /// Fields of a `SchemaObject` literal, after the statements that compute
-    /// them.
+    /// Fields of a `SchemaObject` literal, after the statements that
+    /// compute them.
     Fields {
         prelude: TokenStream,
         fields: TokenStream,
@@ -142,10 +142,87 @@ impl JsonSchemaRepr<'_> {
     pub(crate) fn render(self, traits: Vec<TypespaceTrait>, out: &mut Outputspace) -> TokenStream {
         let impls = traits.into_iter().map(|trait_| match trait_ {
             TypespaceTrait::JsonSchema08 => self.render_08(out),
-            _ => unreachable!("{trait_} is not a JsonSchema trait; step 2 adds JsonSchema"),
+            TypespaceTrait::JsonSchema => self.render_1(out),
+            _ => unreachable!("{trait_} is not a JsonSchema trait"),
         });
         quote! {
             #( #impls )*
+        }
+    }
+
+    /// The impl, for schemars 1.x.
+    ///
+    /// A 1.x `Schema` is a `serde_json::Value`, so every attribute is a set
+    /// of keyword insertions into `schema`, and each [`Base`] decides which
+    /// object `schema` is.
+    fn render_1(&self, out: &mut Outputspace) -> TokenStream {
+        let Self {
+            type_ident,
+            name,
+            base,
+            attributes,
+        } = self;
+        let schemars = out.crate_path(GeneratedCrate::Schemars);
+        let inserts = attributes
+            .iter()
+            .flat_map(|attribute| attribute.render_1(out))
+            .map(|(keyword, value)| {
+                quote! {
+                    schema.insert(#keyword.to_string(), #value);
+                }
+            })
+            .collect::<Vec<_>>();
+
+        let body = match base {
+            Base::Inner(inner_ident) => quote! {
+                let mut schema =
+                    <#inner_ident as #schemars::JsonSchema>
+                        ::json_schema(g);
+                #( #inserts )*
+                schema
+            },
+
+            Base::InnerAnd(inner_ident) => {
+                let serde_json = out.crate_path(GeneratedCrate::SerdeJson);
+                quote! {
+                    let inner = g.subschema_for::<#inner_ident>();
+                    let constraint = {
+                        let mut schema = #schemars::Schema::default();
+                        #( #inserts )*
+                        schema
+                    };
+                    let mut schema = #schemars::Schema::default();
+                    schema.insert(
+                        "allOf".to_string(),
+                        #serde_json::Value::Array(
+                            [inner.to_value(), constraint.to_value()]
+                                .into_iter()
+                                .collect(),
+                        ),
+                    );
+                    schema
+                }
+            }
+
+            Base::Fresh => quote! {
+                let mut schema = #schemars::Schema::default();
+                #( #inserts )*
+                schema
+            },
+        };
+
+        quote! {
+            impl #schemars::JsonSchema for #type_ident {
+                fn schema_name() -> ::std::borrow::Cow<'static, str> {
+                    ::std::borrow::Cow::Borrowed(#name)
+                }
+
+                fn json_schema(
+                    g: &mut #schemars::SchemaGenerator
+                ) -> #schemars::Schema {
+                    #body
+                }
+            }
         }
     }
 
@@ -503,6 +580,187 @@ impl Attribute<'_> {
             }
         }
     }
+}
+
+impl Attribute<'_> {
+    /// The attribute as schemars 1.x states it: the keywords it sets, each
+    /// with the tokens of its `serde_json::Value`, for insertion into the
+    /// schema's object.
+    fn render_1(&self, out: &mut Outputspace) -> Vec<(String, TokenStream)> {
+        let serde_json = out.settings().crate_paths.tokens(GeneratedCrate::SerdeJson);
+        let value =
+            |value: serde_json::Value| crate::value_tokens::value_tokens(&value, &serde_json);
+        let keyword = |keyword: &str, tokens: TokenStream| (keyword.to_string(), tokens);
+        let array = |items: &[TokenStream]| {
+            quote! {
+                #serde_json::Value::Array([
+                    #( #items, )*
+                ].into_iter().collect())
+            }
+        };
+
+        let inserts = match self {
+            Attribute::Metadata {
+                title,
+                description,
+                default,
+            } => [
+                title.map(|title| keyword("title", value(title.into()))),
+                description.map(|desc| keyword("description", value(desc.into()))),
+                default.clone().map(|default| keyword("default", default)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+
+            // 2020-12 lists the fixed elements under `prefixItems` and
+            // describes what follows them with `items`.
+            Attribute::Tuple {
+                fields,
+                rest,
+                min,
+                max,
+            } => {
+                let fields = fields
+                    .iter()
+                    .map(|field| quote! { g.subschema_for::<#field>().to_value() })
+                    .collect::<Vec<_>>();
+                let items = rest.as_ref().map(|element_ident| {
+                    keyword(
+                        "items",
+                        quote! { g.subschema_for::<#element_ident>().to_value() },
+                    )
+                });
+                [
+                    Some(keyword("type", value("array".into()))),
+                    Some(keyword("prefixItems", array(&fields))),
+                    items,
+                    Some(keyword("minItems", value(count(*min)))),
+                    max.map(|max| keyword("maxItems", value(count(max)))),
+                ]
+                .into_iter()
+                .flatten()
+                .collect()
+            }
+
+            Attribute::StringLength { min, max } => [
+                min.map(|min| keyword("minLength", value(count(min)))),
+                max.map(|max| keyword("maxLength", value(count(max)))),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+
+            Attribute::Patterns(patterns) => match patterns {
+                [] => Vec::new(),
+
+                // As under 0.8, a single pattern is the `pattern` keyword.
+                [solo] => vec![keyword("pattern", value(solo.as_str().into()))],
+
+                // As under 0.8, each of several patterns is a subschema of
+                // an `allOf`.
+                many => {
+                    let subschemas = many
+                        .iter()
+                        .map(|pattern| serde_json::json!({ "pattern": pattern }))
+                        .collect::<Vec<_>>();
+                    vec![keyword("allOf", value(subschemas.into()))]
+                }
+            },
+
+            Attribute::ArrayLength { min, max } => [
+                min.map(|min| keyword("minItems", value(count(min)))),
+                max.map(|max| keyword("maxItems", value(count(max)))),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+
+            // A bound that fits a `serde_json::Number` is reported exactly;
+            // one past `u64::MAX` or below `i64::MIN` is reported as the
+            // nearest `f64`, as it is under 0.8.
+            Attribute::Integer {
+                min,
+                max,
+                multiple_of,
+            } => [
+                min.map(|min| keyword("minimum", value(signed(min)))),
+                max.map(|max| keyword("maximum", value(signed(max)))),
+                multiple_of.map(|multiple_of| keyword("multipleOf", value(unsigned(multiple_of)))),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+
+            Attribute::Float {
+                min,
+                max,
+                multiple_of,
+            } => [
+                min.map(|bound| match bound {
+                    FloatConstraint::Inclusive(min) => keyword("minimum", value(min.into())),
+                    FloatConstraint::Exclusive(min) => {
+                        keyword("exclusiveMinimum", value(min.into()))
+                    }
+                }),
+                max.map(|bound| match bound {
+                    FloatConstraint::Inclusive(max) => keyword("maximum", value(max.into())),
+                    FloatConstraint::Exclusive(max) => {
+                        keyword("exclusiveMaximum", value(max.into()))
+                    }
+                }),
+                multiple_of.map(|multiple_of| keyword("multipleOf", value(multiple_of.into()))),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+
+            Attribute::Allow(values) => vec![keyword("enum", array(values))],
+
+            Attribute::Deny(values) => {
+                let enum_values = array(values);
+                vec![keyword(
+                    "not",
+                    quote! {
+                        #serde_json::Value::Object(
+                            #serde_json::Map::from_iter([
+                                ("enum".to_string(), #enum_values)
+                            ])
+                        )
+                    },
+                )]
+            }
+
+            // The constraint is written in draft-07 and this impl reports a
+            // 2020-12 document; trait resolution refuses the pairing.
+            Attribute::Fragment(_) => unreachable!(
+                "finalize refuses the 1.x JsonSchema trait on a JSON schema constraint"
+            ),
+        };
+        if !inserts.is_empty() {
+            out.crate_path(GeneratedCrate::SerdeJson);
+        }
+        inserts
+    }
+}
+
+/// A length or item count as schemars 1.x reports it.
+fn count(count: usize) -> serde_json::Value {
+    (count as u64).into()
+}
+
+/// A signed integer bound as schemars 1.x reports it.
+fn signed(bound: i128) -> serde_json::Value {
+    serde_json::Number::from_i128(bound)
+        .map(serde_json::Value::Number)
+        .unwrap_or_else(|| (bound as f64).into())
+}
+
+/// An unsigned integer bound as schemars 1.x reports it.
+fn unsigned(bound: u128) -> serde_json::Value {
+    serde_json::Number::from_u128(bound)
+        .map(serde_json::Value::Number)
+        .unwrap_or_else(|| (bound as f64).into())
 }
 
 /// A length or item count as schemars 0.8 reports it: a `u32`, so a bound
