@@ -18,3 +18,8 @@ pub enum DenyInternal {
 pub enum DenyUntagged {
     Only { x: u32 },
 }
+#[derive(::serde::Deserialize, ::serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Strict {
+    pub name: String,
+}

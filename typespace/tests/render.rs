@@ -2259,39 +2259,43 @@ fn test_never_optional_vec() {
 
 // An unwrapped optional container renders `#[serde(default)]`, so the
 // container type must implement `Default` when the struct deserializes.
-// Finalize refuses a container declared without it rather than leaving the
-// failure to the consumer's build; wrapping the container in an `Option`
-// removes the obligation.
+// The generated `Default` impl fills the same property with
+// `Default::default()`, so the obligation applies equally when the struct
+// implements `Default`. Finalize refuses a container declared without it
+// rather than leaving the failure to the consumer's build; wrapping the
+// container in an `Option` removes the obligation.
 #[test]
 fn optional_container_without_default_is_refused_at_finalize() {
     let vec_without_default =
         ContainerType::vec().with_provision(TypespaceTrait::Default, TraitProvision::Never);
-    let settings = Settings::minimal()
-        .with_required_trait(TypespaceTrait::Deserialize)
-        .with_vec_type(vec_without_default.clone());
-    let builder = typespace_builder!(settings, {
-        struct Holder {
-            values: Optional<Vec<String>>,
-        }
-    });
-    builder
-        .finalize(no_cycles)
-        .map(|_| ())
-        .expect_err("an unwrapped optional container needs Default");
+    for required in [TypespaceTrait::Deserialize, TypespaceTrait::Default] {
+        let settings = Settings::minimal()
+            .with_required_trait(required)
+            .with_vec_type(vec_without_default.clone());
+        let builder = typespace_builder!(settings, {
+            struct Holder {
+                values: Optional<Vec<String>>,
+            }
+        });
+        builder
+            .finalize(no_cycles)
+            .map(|_| ())
+            .expect_err("an unwrapped optional container needs Default");
 
-    let settings = Settings::minimal()
-        .with_required_trait(TypespaceTrait::Deserialize)
-        .with_vec_type(vec_without_default)
-        .with_optional_container(OptionalContainer::AbsentAsNone);
-    let builder = typespace_builder!(settings, {
-        struct Holder {
-            values: Optional<Vec<String>>,
-        }
-    });
-    builder
-        .finalize(no_cycles)
-        .map(|_| ())
-        .expect("an Option-wrapped container owes nothing");
+        let settings = Settings::minimal()
+            .with_required_trait(required)
+            .with_vec_type(vec_without_default.clone())
+            .with_optional_container(OptionalContainer::AbsentAsNone);
+        let builder = typespace_builder!(settings, {
+            struct Holder {
+                values: Optional<Vec<String>>,
+            }
+        });
+        builder
+            .finalize(no_cycles)
+            .map(|_| ())
+            .expect("an Option-wrapped container owes nothing");
+    }
 }
 
 // The representations of optional container, unit, and flattened fields,
@@ -2596,10 +2600,15 @@ fn test_never_newtype_struct_rejected_unreferenced() {
 }
 
 // `#[deny_unknown_fields]` on a plain struct renders as a standalone
-// `#[serde(deny_unknown_fields)]` and actually rejects an unrecognized
-// field at deserialization.
+// `#[serde(deny_unknown_fields)]`. On an enum it composes with each tag
+// type's own `#[serde(..)]` options into a single attribute, rather than
+// emitting two. Each tag type takes its own path through `Enum::render`,
+// so all four are covered: external (the attribute would otherwise be
+// empty), internal and adjacent (which already carry `tag`/`content`),
+// and untagged. Every type actually rejects an unrecognized field at
+// deserialization.
 #[test]
-fn test_deny_unknown_fields_struct() {
+fn test_deny_unknown_fields_enum_tags() {
     let settings = Settings::minimal()
         .with_std(Std::Unqualified)
         .with_required_trait(TypespaceTrait::Serialize)
@@ -2610,37 +2619,7 @@ fn test_deny_unknown_fields_struct() {
         struct Strict {
             name: String,
         }
-    });
 
-    let ts = builder.finalize(no_cycles).unwrap();
-
-    #[check_and_include("tests/output/test_deny_unknown_fields_struct.rs", common::codespace(&ts).into_stream())]
-    fn inner() {
-        let v: import::Strict = serde_json::from_str(r#"{"name": "ok"}"#).unwrap();
-        assert_eq!(v.name, "ok");
-        assert_eq!(serde_json::to_string(&v).unwrap(), r#"{"name":"ok"}"#);
-
-        match serde_json::from_str::<import::Strict>(r#"{"name": "ok", "extra": 1}"#) {
-            Ok(_) => panic!("expected rejection of an unknown field"),
-            Err(err) => assert!(err.to_string().contains("unknown field")),
-        }
-    }
-}
-
-// `#[deny_unknown_fields]` on an enum composes with each tag type's own
-// `#[serde(..)]` options into a single attribute, rather than emitting
-// two. Each tag type takes its own path through `Enum::render`, so all
-// four are covered: external (the attribute would otherwise be empty),
-// internal and adjacent (which already carry `tag`/`content`), and
-// untagged.
-#[test]
-fn test_deny_unknown_fields_enum_tags() {
-    let settings = Settings::minimal()
-        .with_std(Std::Unqualified)
-        .with_required_trait(TypespaceTrait::Serialize)
-        .with_required_trait(TypespaceTrait::Deserialize);
-
-    let builder = typespace_builder!(settings, {
         #[deny_unknown_fields]
         enum DenyExternal {
             Only { x: u32 },
@@ -2669,6 +2648,15 @@ fn test_deny_unknown_fields_enum_tags() {
 
     #[check_and_include("tests/output/test_deny_unknown_fields_enum_tags.rs", common::codespace(&ts).into_stream())]
     fn inner() {
+        // Struct: the attribute stands alone.
+        let v: import::Strict = serde_json::from_str(r#"{"name": "ok"}"#).unwrap();
+        assert_eq!(v.name, "ok");
+        assert_eq!(serde_json::to_string(&v).unwrap(), r#"{"name":"ok"}"#);
+        match serde_json::from_str::<import::Strict>(r#"{"name": "ok", "extra": 1}"#) {
+            Ok(_) => panic!("expected rejection of an unknown field"),
+            Err(err) => assert!(err.to_string().contains("unknown field")),
+        }
+
         // External: the tag type contributes no options of its own, so
         // the composed attribute is `#[serde(deny_unknown_fields)]`.
         let v: import::DenyExternal = serde_json::from_str(r#"{"Only": {"x": 1}}"#).unwrap();
@@ -2924,24 +2912,29 @@ fn test_extra_derives_multi_shape() {
 
 // A fieldless enum has nothing to check Copy against, so a desired
 // Copy is granted whole, and Clone--its supertrait--rides along even
-// though nothing asked for it directly.
+// though nothing asked for it directly. Requiring Copy brings Clone
+// along as well, because the supertrait closure runs over required
+// traits too: an emitted `derive(Copy)` with no `Clone` would not
+// compile.
 #[test]
 fn test_copy_desired_fieldless_enum_gets_copy_and_clone() {
-    let builder = typespace_builder!(
+    for settings in [
         Settings::minimal().with_desired_trait(TypespaceTrait::Copy),
-        {
+        Settings::minimal().with_required_trait(TypespaceTrait::Copy),
+    ] {
+        let builder = typespace_builder!(settings, {
             enum Color {
                 Red,
                 Green,
             }
-        }
-    );
+        });
 
-    let ts = builder.finalize(no_cycles).unwrap();
-    let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
-    let mut derives = common::derives_of(&file, "Color");
-    derives.sort();
-    assert_eq!(derives, ["Clone", "Copy"]);
+        let ts = builder.finalize(no_cycles).unwrap();
+        let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
+        let mut derives = common::derives_of(&file, "Color");
+        derives.sort();
+        assert_eq!(derives, ["Clone", "Copy"]);
+    }
 }
 
 // A struct holding a String can never be Copy: the derive requires
@@ -2965,28 +2958,6 @@ fn test_copy_desired_struct_with_string_field_drops_copy() {
     let ts = builder.finalize(no_cycles).unwrap();
     let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
     assert_eq!(common::derives_of(&file, "Widget"), ["Clone"]);
-}
-
-// Requiring Copy directly--not merely desiring it--brings Clone along
-// as well, because the supertrait closure runs over required traits
-// too: an emitted `derive(Copy)` with no `Clone` would not compile.
-#[test]
-fn test_copy_required_brings_clone() {
-    let builder = typespace_builder!(
-        Settings::minimal().with_required_trait(TypespaceTrait::Copy),
-        {
-            enum Flag {
-                On,
-                Off,
-            }
-        }
-    );
-
-    let ts = builder.finalize(no_cycles).unwrap();
-    let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
-    let mut derives = common::derives_of(&file, "Flag");
-    derives.sort();
-    assert_eq!(derives, ["Clone", "Copy"]);
 }
 
 // A newtype over an integer and an all-unit-variant enum both earn
@@ -7397,40 +7368,13 @@ fn test_enum_generate_default() {
     }
 }
 
-#[test]
-fn test_struct_defaults() {
-    let builder = typespace_builder!(
-        Settings::minimal().with_desired_trait(TypespaceTrait::Default),
-        {
-
-            #[default = { a: "x" }]
-            struct StructAllDefault {
-                a: String,
-                b: Optional<String>,
-            }
-        }
-    );
-    let ts = builder.finalize(no_cycles).unwrap();
-
-    #[check_and_include(
-        "tests/output/test_struct_defaults.rs",
-        common::codespace(&ts).into_stream()
-    )]
-    fn inner() {
-        use import::*;
-
-        let instance = StructAllDefault::default();
-        assert_eq!(instance.a, "x");
-        assert_eq!(instance.b, None);
-    }
-}
-
 // The contract for a struct with an attached default value: the
 // hand-written impl takes each property the default value names from
-// that value and fills the rest with `Default::default()`.
-// `Struct::render` in `build/structs.rs` builds the impl body from the
-// value walk in `default.rs`, so the attached value's contents are
-// what the impl constructs.
+// that value and fills the rest with `Default::default()`, so an
+// optional property the value omits is `None`. `Struct::render` in
+// `build/structs.rs` builds the impl body from the value walk in
+// `default.rs`, so the attached value's contents are what the impl
+// constructs.
 #[test]
 fn whole_type_default_value_populates_default_impl() {
     let builder = typespace_builder!(
@@ -7447,6 +7391,7 @@ fn whole_type_default_value_populates_default_impl() {
                 b: u32,
                 #[default]
                 name: String,
+                note: Optional<String>,
             }
         }
     );
@@ -7462,6 +7407,7 @@ fn whole_type_default_value_populates_default_impl() {
             import::Config {
                 b: 7,
                 name: "bob".to_string(),
+                note: None,
             }
         );
     }
