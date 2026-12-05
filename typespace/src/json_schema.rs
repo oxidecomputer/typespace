@@ -21,7 +21,7 @@ use crate::output::Outputspace;
 use crate::settings::{GeneratedCrate, Std};
 
 /// A hand-written `JsonSchema` impl.
-pub(crate) struct JsonSchemaImpl<'a> {
+pub(crate) struct JsonSchemaRepr<'a> {
     /// The type the impl is for.
     pub type_ident: &'a Ident,
     /// The name `schema_name` reports.
@@ -137,7 +137,7 @@ impl StdPaths {
     }
 }
 
-impl JsonSchemaImpl<'_> {
+impl JsonSchemaRepr<'_> {
     /// The impl for one `JsonSchema` trait.
     pub(crate) fn render(&self, trait_: TypespaceTrait, out: &mut Outputspace) -> TokenStream {
         match trait_ {

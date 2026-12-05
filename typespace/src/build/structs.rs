@@ -9,7 +9,7 @@ use quote::{format_ident, quote};
 
 use crate::build::{JsonValue, Type, TypeCommon, TypeCommonBuilt, integer_width, validate_ident};
 use crate::error::{Error, NameAxis};
-use crate::json_schema::{Attribute, Base, JsonSchemaImpl};
+use crate::json_schema::{Attribute, Base, JsonSchemaRepr};
 use crate::output::Outputspace;
 use crate::serde_attrs::SerdeDerives;
 use crate::settings::GeneratedCrate;
@@ -1266,7 +1266,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
         // TODO 9/10/2026
         // Do we only want to do this if `rest` is Some? Or do we want to err
         // on the side of more generated and less derive impls?
-        let json_schema_impls = if let Some(json_schemas) = traits.remove_json_schema() {
+        let json_schema_impl = traits.remove_json_schema().map(|json_schemas| {
             let len = fields.len();
 
             // The rest's elements are described by their type in
@@ -1295,12 +1295,12 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
                 }
             };
 
-            let default_value = default.as_ref().map(|JsonValue(value)| {
+            let default = default.as_ref().map(|JsonValue(value)| {
                 let serde_json = out.crate_path(GeneratedCrate::SerdeJson);
                 crate::value_tokens::value_tokens(value, &serde_json)
             });
 
-            let json_schema_repr = JsonSchemaImpl {
+            let json_schema_repr = JsonSchemaRepr {
                 type_ident: &name_ident,
                 name,
                 base: Base::Fresh,
@@ -1308,7 +1308,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
                     Attribute::Metadata {
                         title: Some(name),
                         description: description.as_deref(),
-                        default: default_value,
+                        default: default,
                     },
                     Attribute::Tuple {
                         fields: &field_ident,
@@ -1319,13 +1319,14 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
                 ],
             };
 
-            json_schemas
+            let json_schema_impls = json_schemas
                 .into_iter()
-                .map(|json_schema| json_schema_repr.render(json_schema, out))
-                .collect()
-        } else {
-            Vec::new()
-        };
+                .map(|json_schema| json_schema_repr.render(json_schema, out));
+
+            quote! {
+                #( #json_schema_impls )*
+            }
+        });
 
         let default_impl = if let Some(JsonValue(value)) = default
             && traits.remove(TypespaceTrait::Default)
@@ -1361,7 +1362,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
 
             #default_impl
             #serde_impls
-            #( #json_schema_impls )*
+            #json_schema_impl
         }
     }
 
@@ -2012,7 +2013,7 @@ pub enum NewtypeConstraints {
     /// 0.8 reports.
     ///
     /// A `JsonSchema` impl reports the constraint as part of the type's
-    /// schema, keyword by keyword, so trait resolution grants `JsonSchema08`
+    /// schema, keyword by keyword, so trait resolution grants `JsonSchema`
     /// only when schemars can hold every keyword: draft-07 keywords, no
     /// `$ref` (its target is in the document the constraint came from),
     /// and a `$schema` only if it names draft-07. Anything else refuses the
@@ -2666,7 +2667,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                             NewtypeConstraints::DenyList(_) => Attribute::Deny(value_tokens),
                             _ => unreachable!(),
                         };
-                        JsonSchemaImpl {
+                        JsonSchemaRepr {
                             type_ident: &name_ident,
                             name,
                             base: Base::Inner(&inner_ident),
@@ -2778,7 +2779,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     .into_iter()
                     .flatten()
                     .map(|json_schema| {
-                        JsonSchemaImpl {
+                        JsonSchemaRepr {
                             type_ident: &name_ident,
                             name,
                             base: Base::Inner(&inner_ident),
@@ -3009,7 +3010,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     .into_iter()
                     .flatten()
                     .map(|json_schema| {
-                        JsonSchemaImpl {
+                        JsonSchemaRepr {
                             type_ident: &name_ident,
                             name,
                             base: Base::Inner(&inner_ident),
@@ -3132,7 +3133,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                                 unreachable!("only the numeric constraints report numeric keywords")
                             }
                         };
-                        JsonSchemaImpl {
+                        JsonSchemaRepr {
                             type_ident: &name_ident,
                             name,
                             base: Base::Inner(&inner_ident),
@@ -3251,7 +3252,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     .into_iter()
                     .flatten()
                     .map(|json_schema| {
-                        JsonSchemaImpl {
+                        JsonSchemaRepr {
                             type_ident: &name_ident,
                             name,
                             base: Base::InnerAnd(&inner_ident),
