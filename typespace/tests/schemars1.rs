@@ -3,9 +3,9 @@
 //! Render with `TypespaceTrait::JsonSchema`, compile the output against
 //! schemars 1.x, and assert the schemas it produces.
 
-// Generated code names schemars `::schemars`. The workspace names its 1.x
-// dependency `schemars1`, since `schemars` is 0.8 for every other test, and
-// this binds `schemars` to the 1.x crate for this test binary alone: an
+// Generated code refers to schemars as `::schemars`. The workspace's 1.x
+// dependency is `schemars1`, since `schemars` is 0.8 for every other test,
+// and this binds `schemars` to the 1.x crate for this test binary alone: an
 // `extern crate` item at a crate root shadows the extern prelude entry of
 // the same name.
 extern crate schemars1 as schemars;

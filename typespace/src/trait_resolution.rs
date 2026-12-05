@@ -617,8 +617,8 @@ enum Feasibility<Id> {
     /// The type derives the trait as long as every contained child does.
     IfAllChildren,
     /// The type requires the trait of exactly these types: some (or none!
-    /// but usually not all) of its children, and any type its impl names
-    /// that is not a child.
+    /// but usually not all) of its children, and any type its impl refers
+    /// to that is not a child.
     IfSomeChildren(Vec<Obligation<Id>>),
     /// No derive and no manual impl exists for this kind of type and trait;
     /// the reason is the one a [`TraitConflict`] reports if the trait was
@@ -1413,8 +1413,8 @@ where
             // that trait don't need to worry about wrapped types (as we do
             // above) only due to the traits that might appear here: Default,
             // FromStr, and Display--none of which propagate through a struct's
-            // optional Option fields--and JsonSchema, whose obligations name
-            // a tuple struct's fields and its rest's element, none of them a
+            // optional Option fields--and JsonSchema, whose obligations are a
+            // tuple struct's fields and its rest's element, none of them a
             // property. For the same reason, we don't need to consider
             // supertraits because none of those traits have any.
             for (trait_name, obligations) in some_children {
@@ -2003,10 +2003,10 @@ fn desired_resolution<Id>(
     }
 
     // An inverse lookup table from child to parents. A type whose impl
-    // names a type that is not its child, a tuple struct's rest element,
-    // is a parent of that type as well, so the element's loss reaches
-    // the impl even when the child between them keeps the trait. The
-    // other obligations name children, already referrers' entries.
+    // refers to a type that is not its child, a tuple struct's rest
+    // element, is a parent of that type as well, so the element's loss
+    // reaches the impl even when the child between them keeps the trait.
+    // The other obligations' targets are children, already entries here.
     let referrers = types.iter().fold(
         BTreeMap::<_, Vec<_>>::new(),
         |mut referrers, (type_id, ty)| {
@@ -2140,7 +2140,9 @@ mod tests {
     use super::from_string_irrefutable;
     use crate::{
         TraitProvision, Typespace, TypespaceBuilder, TypespaceTrait, TypespaceTraitSet,
-        build::{JsonValue, Native, NewtypeConstraints, NewtypeStruct, TupleStruct, Type},
+        build::{
+            JsonValue, Native, NewtypeConstraints, NewtypeStruct, TupleStruct, Type, TypeAlias,
+        },
         error::{Error, OffenderReason, Relation, RequirementOrigin},
         no_cycles,
         settings::{ContainerType, Settings},
@@ -5221,7 +5223,7 @@ mod tests {
         assert_eq!(built_traits(&ts, "Elementless"), trait_set([]));
     }
 
-    /// The 1.x impl names the rest's element type the same way, so the
+    /// The 1.x impl refers to the rest's element type the same way, so the
     /// element's loss reaches the tuple struct for that trait too.
     #[test]
     fn probe_tuple_struct_rest_element_loss_reaches_the_tuple_under_schemars1() {
@@ -5239,7 +5241,7 @@ mod tests {
         assert_eq!(built_traits(&ts, "Elementless"), trait_set([]));
     }
 
-    /// The impl names the rest's element, never the rest, so a rest
+    /// The impl refers to the rest's element, never the rest, so a rest
     /// container that provides no JsonSchema of its own does not cost
     /// the tuple struct the trait.
     #[test]
@@ -5610,6 +5612,32 @@ mod tests {
         assert!(!is_irrefutable(&ts, "Box<String>"));
         assert!(!is_irrefutable(&ts, "Nullable<String>"));
         assert!(!is_irrefutable(&ts, "Vec<String>"));
+    }
+
+    /// A string-like native declares both `JsonSchema` traits, so a type
+    /// over it is granted either one when required.
+    #[test]
+    fn string_like_native_declares_both_json_schema_traits() {
+        for trait_ in [TypespaceTrait::JsonSchema08, TypespaceTrait::JsonSchema] {
+            let mut builder =
+                TypespaceBuilder::new(Settings::minimal().with_required_trait(trait_));
+            builder
+                .insert(
+                    "::string::Str".to_string(),
+                    Type::Native(Native::new_string_like("::string::Str")),
+                )
+                .unwrap();
+            builder
+                .insert(
+                    "S".to_string(),
+                    Type::TypeAlias(TypeAlias::new("::string::Str".to_string()).name("S")),
+                )
+                .unwrap();
+            let ts = builder
+                .finalize(no_cycles)
+                .unwrap_or_else(|err| panic!("{trait_}: {err}"));
+            assert!(built_traits(&ts, "S").contains(&trait_), "{trait_}");
+        }
     }
 
     /// The walk terminates on a cycle and answers false for it:

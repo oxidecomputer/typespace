@@ -298,7 +298,7 @@ pub enum TypespaceTrait {
     PartialOrd,
     Default,
     /// schemars 0.8's `JsonSchema` trait. The Rust trait keeps its name; this
-    /// variant names the version.
+    /// variant refers to the version.
     ///
     /// A map's key is treated as bound by this trait, which schemars 1.x
     /// requires and schemars 0.8 does not: 0.8 renders a map key as a
@@ -308,7 +308,7 @@ pub enum TypespaceTrait {
     /// trait is refused a typespace that would have compiled.
     JsonSchema08,
     /// schemars 1.x's `JsonSchema` trait. The Rust trait keeps its name; this
-    /// variant names the version.
+    /// variant refers to the version.
     ///
     /// A map's key is bound by this trait, as schemars 1.x requires of its
     /// map impls.
@@ -443,10 +443,11 @@ impl TypespaceTrait {
     /// its leading `::`, and the `core` synonym of a `std` path. Anything else
     /// is not a trait typespace models.
     ///
-    /// Every form of `JsonSchema`, bare or by its `schemars` path, names the
-    /// 1.x trait. A consumer that targets schemars 0.8 translates that to
-    /// `JsonSchema08` itself; the bare name `JsonSchema08` also names it, so
-    /// each trait's [`Display`](std::fmt::Display) form reads back as itself.
+    /// Every form of `JsonSchema`, bare or by its `schemars` path, is the 1.x
+    /// trait. A consumer that targets schemars 0.8 translates that to
+    /// `JsonSchema08` itself; the bare name `JsonSchema08` also refers to it,
+    /// so each trait's [`Display`](std::fmt::Display) form reads back as
+    /// itself.
     pub fn from_path(path: &str) -> Option<Self> {
         // We compare parsed segments so that any token spacing matches, such
         // as the `schemars :: JsonSchema` that `ToTokens` produces.
@@ -464,8 +465,8 @@ impl TypespaceTrait {
         Self::iter().find(|trait_| {
             let canonical = trait_.canonical_path()[2..].split("::").collect::<Vec<_>>();
             // `JsonSchema08` shares its canonical path with the 1.x trait,
-            // which the path names; `JsonSchema08` is named by its bare name
-            // alone.
+            // which the path refers to; `JsonSchema08` is written by its bare
+            // name alone.
             let by_path = *trait_ != TypespaceTrait::JsonSchema08;
             (path.leading_colon.is_none() && segments == [trait_.to_string()])
                 || (by_path && segments == canonical)
@@ -874,8 +875,8 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TypespaceBuilder<Id>
     }
 
     /// Verify that at most one `JsonSchema` trait is requested, required or
-    /// desired, since a type's `#[schemars(crate = "..")]` attribute names
-    /// one crate.
+    /// desired, since a type's `#[schemars(crate = "..")]` attribute
+    /// specifies one crate.
     fn check_json_schema_traits(&self) -> Result<(), Error<Id>> {
         let settings = &self.settings;
         let requested = settings
