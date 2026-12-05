@@ -15,9 +15,6 @@
 * Similarly for `GeneratedCrate::Schemars` and `GeneratedCrate::Schemars08`
 * Requesting both `JsonSchema` and `JsonSchema08` on one typespace fails
   `finalize` with `Error::BothJsonSchemaTraits`
-* A JSON schema constraint reported under `JsonSchema` (1.x) is embedded as
-  supplied; no keyword is checked against the 2020-12 vocabulary. The
-  `JsonSchema08` check is unchanged.
 * A type that derives from an overridden `serde` or schemars crate path
   carries the derive's `#[serde(crate = "..")]` or `#[schemars(crate = "..")]`
   attribute, so the derive's expansion compiles against the configured path.
