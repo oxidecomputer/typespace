@@ -358,9 +358,9 @@ fn crates_named(file: &syn::File, out: &mut std::collections::BTreeSet<String>) 
             syn::visit::visit_attribute(self, attr);
         }
 
-        // `syn::visit` does not enter a macro's arguments, which syn keeps
-        // as tokens. Every macro in generated code takes a list of
-        // expressions, so the arguments are parsed as one and visited.
+        // Stock visit_macro doesn't descend into a macro's arguments (e.g. for
+        // vec! or format!--the only macros we generate), so we parse them as
+        // expressions and visit those.
         fn visit_macro(&mut self, mac: &'ast syn::Macro) {
             let args = mac
                 .parse_body_with(Punctuated::<syn::Expr, Token![,]>::parse_terminated)
