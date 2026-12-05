@@ -299,8 +299,14 @@ fn crates_named(tokens: &proc_macro2::TokenStream, out: &mut std::collections::B
             }
             TokenTree::Ident(ident) => {
                 let ident = ident.to_string();
-                // The derive table writes `schemars::JsonSchema` unrooted.
-                // The attribute `#[schemars(..)]` names no crate.
+                // The `::` arm below reads the ident after a leading `::`
+                // as a crate root. The derive list writes
+                // `schemars::JsonSchema` with no leading `::`, so the ident
+                // `schemars` is a crate root when `::` follows it. In
+                // `#[schemars(crate = "..")]` the same ident is the
+                // attribute name, followed by `(`, and is not one; the
+                // crate in that attribute is a string literal, which the
+                // literal arm reads.
                 let path_root = matches!(
                     tokens.peek(),
                     Some(TokenTree::Punct(next)) if next.as_char() == ':'
