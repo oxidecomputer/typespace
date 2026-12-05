@@ -1308,7 +1308,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
                     Attribute::Metadata {
                         title: Some(name),
                         description: description.as_deref(),
-                        default: default,
+                        default,
                     },
                     Attribute::Tuple {
                         fields: &field_ident,
@@ -2651,31 +2651,33 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 // As with Deserialize, serde::JsonSchema requires a custom
                 // impl. If it's present in the set of derives, remove it and
                 // generate something that accurately models the type.
-                let json_schema_impls = traits
-                    .remove_json_schema()
-                    .into_iter()
-                    .flatten()
-                    .map(|json_schema| {
-                        let serde_json = out.crate_path(GeneratedCrate::SerdeJson);
-                        let value_tokens = values
-                            .iter()
-                            .map(|value| crate::value_tokens::value_tokens(&value.0, &serde_json))
-                            .collect::<Vec<_>>();
+                let json_schema_impl = traits.remove_json_schema().map(|json_schemas| {
+                    let serde_json = out.crate_path(GeneratedCrate::SerdeJson);
+                    let value_tokens = values
+                        .iter()
+                        .map(|value| crate::value_tokens::value_tokens(&value.0, &serde_json))
+                        .collect::<Vec<_>>();
 
-                        let constraint = match constraints {
-                            NewtypeConstraints::AllowList(_) => Attribute::Allow(value_tokens),
-                            NewtypeConstraints::DenyList(_) => Attribute::Deny(value_tokens),
-                            _ => unreachable!(),
-                        };
-                        JsonSchemaRepr {
-                            type_ident: &name_ident,
-                            name,
-                            base: Base::Inner(&inner_ident),
-                            attributes: vec![constraint],
-                        }
-                        .render(json_schema, out)
-                    })
-                    .collect::<Vec<_>>();
+                    let constraint = match constraints {
+                        NewtypeConstraints::AllowList(_) => Attribute::Allow(value_tokens),
+                        NewtypeConstraints::DenyList(_) => Attribute::Deny(value_tokens),
+                        _ => unreachable!(),
+                    };
+                    let json_schema_repr = JsonSchemaRepr {
+                        type_ident: &name_ident,
+                        name,
+                        base: Base::Inner(&inner_ident),
+                        attributes: vec![constraint],
+                    };
+
+                    let json_schema_impls = json_schemas
+                        .into_iter()
+                        .map(|json_schema| json_schema_repr.render(json_schema, out));
+
+                    quote! {
+                        #( #json_schema_impls )*
+                    }
+                });
 
                 // Trait resolution grants FromStr only when the inner type
                 // implements it, so the impl parses the inner value and
@@ -2741,7 +2743,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                         }
 
                         #deserialize_impl
-                        #( #json_schema_impls )*
+                        #json_schema_impl
 
                 }
             }
@@ -2774,26 +2776,28 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     }
                 });
 
-                let json_schema_impls = traits
-                    .remove_json_schema()
-                    .into_iter()
-                    .flatten()
-                    .map(|json_schema| {
-                        JsonSchemaRepr {
-                            type_ident: &name_ident,
-                            name,
-                            base: Base::Inner(&inner_ident),
-                            attributes: vec![
-                                Attribute::StringLength {
-                                    min: *min,
-                                    max: *max,
-                                },
-                                Attribute::Patterns(patterns),
-                            ],
-                        }
-                        .render(json_schema, out)
-                    })
-                    .collect::<Vec<_>>();
+                let json_schema_impl = traits.remove_json_schema().map(|json_schemas| {
+                    let json_schema_repr = JsonSchemaRepr {
+                        type_ident: &name_ident,
+                        name,
+                        base: Base::Inner(&inner_ident),
+                        attributes: vec![
+                            Attribute::StringLength {
+                                min: *min,
+                                max: *max,
+                            },
+                            Attribute::Patterns(patterns),
+                        ],
+                    };
+
+                    let json_schema_impls = json_schemas
+                        .into_iter()
+                        .map(|json_schema| json_schema_repr.render(json_schema, out));
+
+                    quote! {
+                        #( #json_schema_impls )*
+                    }
+                });
 
                 let from_str_impl = traits.remove(TypespaceTrait::FromStr).then(|| {
                     quote! {
@@ -2910,7 +2914,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     }
 
                     #deserialize_impl
-                    #( #json_schema_impls )*
+                    #json_schema_impl
                 }
             }
             NewtypeConstraints::Array { min, max } => {
@@ -3005,23 +3009,25 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
 
                 // The reported schema is the inner type's with the length
                 // keywords set.
-                let json_schema_impls = traits
-                    .remove_json_schema()
-                    .into_iter()
-                    .flatten()
-                    .map(|json_schema| {
-                        JsonSchemaRepr {
-                            type_ident: &name_ident,
-                            name,
-                            base: Base::Inner(&inner_ident),
-                            attributes: vec![Attribute::ArrayLength {
-                                min: *min,
-                                max: *max,
-                            }],
-                        }
-                        .render(json_schema, out)
-                    })
-                    .collect::<Vec<_>>();
+                let json_schema_impl = traits.remove_json_schema().map(|json_schemas| {
+                    let json_schema_repr = JsonSchemaRepr {
+                        type_ident: &name_ident,
+                        name,
+                        base: Base::Inner(&inner_ident),
+                        attributes: vec![Attribute::ArrayLength {
+                            min: *min,
+                            max: *max,
+                        }],
+                    };
+
+                    let json_schema_impls = json_schemas
+                        .into_iter()
+                        .map(|json_schema| json_schema_repr.render(json_schema, out));
+
+                    quote! {
+                        #( #json_schema_impls )*
+                    }
+                });
 
                 quote! {
                     #display_impl
@@ -3042,7 +3048,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     }
 
                     #deserialize_impl
-                    #( #json_schema_impls )*
+                    #json_schema_impl
                 }
             }
 
@@ -3105,43 +3111,45 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     }
                 });
 
-                let json_schema_impls = traits
-                    .remove_json_schema()
-                    .into_iter()
-                    .flatten()
-                    .map(|json_schema| {
-                        let constraint = match constraints {
-                            NewtypeConstraints::Integer {
-                                min,
-                                max,
-                                multiple_of,
-                            } => Attribute::Integer {
-                                min: *min,
-                                max: *max,
-                                multiple_of: *multiple_of,
-                            },
-                            NewtypeConstraints::Float {
-                                min,
-                                max,
-                                multiple_of,
-                            } => Attribute::Float {
-                                min: *min,
-                                max: *max,
-                                multiple_of: *multiple_of,
-                            },
-                            _ => {
-                                unreachable!("only the numeric constraints report numeric keywords")
-                            }
-                        };
-                        JsonSchemaRepr {
-                            type_ident: &name_ident,
-                            name,
-                            base: Base::Inner(&inner_ident),
-                            attributes: vec![constraint],
+                let json_schema_impl = traits.remove_json_schema().map(|json_schemas| {
+                    let constraint = match constraints {
+                        NewtypeConstraints::Integer {
+                            min,
+                            max,
+                            multiple_of,
+                        } => Attribute::Integer {
+                            min: *min,
+                            max: *max,
+                            multiple_of: *multiple_of,
+                        },
+                        NewtypeConstraints::Float {
+                            min,
+                            max,
+                            multiple_of,
+                        } => Attribute::Float {
+                            min: *min,
+                            max: *max,
+                            multiple_of: *multiple_of,
+                        },
+                        _ => {
+                            unreachable!("only the numeric constraints report numeric keywords")
                         }
-                        .render(json_schema, out)
-                    })
-                    .collect::<Vec<_>>();
+                    };
+                    let json_schema_repr = JsonSchemaRepr {
+                        type_ident: &name_ident,
+                        name,
+                        base: Base::Inner(&inner_ident),
+                        attributes: vec![constraint],
+                    };
+
+                    let json_schema_impls = json_schemas
+                        .into_iter()
+                        .map(|json_schema| json_schema_repr.render(json_schema, out));
+
+                    quote! {
+                        #( #json_schema_impls )*
+                    }
+                });
 
                 quote! {
                     #display_impl
@@ -3161,7 +3169,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     }
 
                     #deserialize_impl
-                    #( #json_schema_impls )*
+                    #json_schema_impl
                 }
             }
 
@@ -3247,20 +3255,22 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 // An instance of this type is an inner value that also
                 // satisfies the stored schema. The reported schema is the
                 // allOf of the two.
-                let json_schema_impls = traits
-                    .remove_json_schema()
-                    .into_iter()
-                    .flatten()
-                    .map(|json_schema| {
-                        JsonSchemaRepr {
-                            type_ident: &name_ident,
-                            name,
-                            base: Base::InnerAnd(&inner_ident),
-                            attributes: vec![Attribute::Fragment(schema)],
-                        }
-                        .render(json_schema, out)
-                    })
-                    .collect::<Vec<_>>();
+                let json_schema_impl = traits.remove_json_schema().map(|json_schemas| {
+                    let json_schema_repr = JsonSchemaRepr {
+                        type_ident: &name_ident,
+                        name,
+                        base: Base::InnerAnd(&inner_ident),
+                        attributes: vec![Attribute::Fragment(schema)],
+                    };
+
+                    let json_schema_impls = json_schemas
+                        .into_iter()
+                        .map(|json_schema| json_schema_repr.render(json_schema, out));
+
+                    quote! {
+                        #( #json_schema_impls )*
+                    }
+                });
 
                 let jsonschema = out.crate_path(GeneratedCrate::Jsonschema);
                 let serde_json = out.crate_path(GeneratedCrate::SerdeJson);
@@ -3286,7 +3296,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     }
 
                     #deserialize_impl
-                    #( #json_schema_impls )*
+                    #json_schema_impl
                 }
             }
         }
