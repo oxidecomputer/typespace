@@ -785,9 +785,13 @@ where
                         Feasibility::IfAllChildren
                     }
                 }
-                // The impl describes the rest by its element type, in
-                // `additionalItems` or `items`, so that type needs the trait
-                // too. The rest itself is a child and provides the trait on
+                // JsonSchema describes the rest by its element type (in
+                // `additionalItems` pre-2020-12 or `items` in 2020-12 and
+                // later), so that type needs the JsonSchema as well (the
+                // specific flavor of JsonSchema).
+
+                // The rest itself is a child
+                // and provides the trait on
                 // its own terms, which for a container with an unconditional
                 // provision says nothing about the element.
                 TypespaceTrait::JsonSchema08 | TypespaceTrait::JsonSchema => match rest {
