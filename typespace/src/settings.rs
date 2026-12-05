@@ -150,9 +150,7 @@ impl Settings {
     /// attribute is added, and a struct gets no builder. Prelude types
     /// render fully qualified ([`Std::FullyQualified`]) and the
     /// containers are the built-in ones: a map is a `BTreeMap`, and a
-    /// set and a vec are both a `Vec`, with the set demanding
-    /// ordered lookup (`Eq`, `PartialEq`, `Ord`, `PartialOrd`) of its
-    /// elements.
+    /// set and a vec are both a `Vec` that asks nothing of its element.
     pub fn minimal() -> Self {
         Self {
             std: Std::FullyQualified,

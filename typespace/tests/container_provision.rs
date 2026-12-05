@@ -652,9 +652,9 @@ fn map_declarations() -> Vec<(&'static str, ContainerType)> {
     ]
 }
 
-/// The declarations the set position is driven with, starting with the
-/// one absent configuration: a `Vec` carrying the ordered-lookup
-/// obligation that set deduplication policy imposes.
+/// The declarations the set position is driven with, starting with a
+/// `Vec` that imposes the ordered-lookup obligation on its element, which
+/// no preset declares.
 fn set_declarations() -> Vec<(&'static str, ContainerType)> {
     let ordered = [
         TypespaceTrait::Eq,
