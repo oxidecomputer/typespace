@@ -10,11 +10,18 @@
 * A string length or item count bound past `u32::MAX`, which schemars 0.8
   cannot represent, is omitted from the `JsonSchema` impl rather than
   truncated.
-* `TypespaceTrait::JsonSchema` now refers to version 1.x of schemars.
+* `TypespaceTrait::JsonSchema` now refers to version 1.x of schemars: a type
+  that requests it derives schemars 1.x's `JsonSchema`, and a constrained
+  newtype or tuple struct gets a hand-written 1.x impl in draft 2020-12.
+  Existing requests for schemars 0.8 must change to `JsonSchema08`; the
+  `TraitSpec` text `JsonSchema` and `::schemars::JsonSchema` name the 1.x
+  trait.
 * `TypespaceTrait::JsonSchema08` was added to refer to version 0.8 of schemars.
 * Similarly for `GeneratedCrate::Schemars` and `GeneratedCrate::Schemars08`.
 * Requesting both `JsonSchema` and `JsonSchema08` on one typespace fails
   `finalize` with `Error::BothJsonSchemaTraits`.
+* A JSON schema constraint under `JsonSchema` (1.x) is refused at `finalize`;
+  under `JsonSchema08` it is reported as before.
 * A type that derives from an overridden `serde` or `schemars` crate path
   includes the `#[serde(crate = "..")]` or `#[schemars(crate = "..")]`
   attribute.
