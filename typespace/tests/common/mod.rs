@@ -227,11 +227,11 @@ macro_rules! implemented_traits {
 /// Render `ts` through codespace, checking that the crates the rendered
 /// code names are exactly the crates the codespace reports.
 ///
-/// The code names a crate by a leading-`::` path, in code or inside the
-/// string value of a serde attribute, or by the unrooted
-/// `schemars::JsonSchema` derive. A native's crate is the consumer's to
-/// report, not typespace's, so the crates of the natives declared in
-/// `ts` are left out of the comparison.
+/// The code names a crate by a path with a leading `::`, by a derive path
+/// of more than one segment, or in the string value of a serde or schemars
+/// `crate` option. A native's crate is the consumer's to report, not
+/// typespace's, so the crates of the natives declared in `ts` are left out
+/// of the comparison.
 pub fn codespace<Id>(ts: &typespace::Typespace<Id>) -> codespace::Codespace
 where
     Id: Clone + Ord + std::fmt::Debug + std::fmt::Display,
@@ -242,7 +242,9 @@ where
         .map(|dep| dep.ident())
         .collect::<std::collections::BTreeSet<_>>();
     let mut named = std::collections::BTreeSet::new();
-    crates_named(&ts.to_codespace().into_stream(), &mut named);
+    let file = syn::parse2::<syn::File>(ts.to_codespace().into_stream())
+        .expect("rendered code parses as a file");
+    crates_named(&file, &mut named);
     for typ in ts.iter_types() {
         if let typespace::view::TypeDetails::Builtin(path) = typ.details()
             && let Some(path) = path.strip_prefix("::")
@@ -278,81 +280,112 @@ where
     cs
 }
 
-/// Add to `out` the root of every crate path in `tokens`.
-fn crates_named(tokens: &proc_macro2::TokenStream, out: &mut std::collections::BTreeSet<String>) {
-    use proc_macro2::{Spacing, TokenTree};
+/// Add to `out` the root of every crate path in `file`.
+fn crates_named(file: &syn::File, out: &mut std::collections::BTreeSet<String>) {
+    use syn::Token;
+    use syn::punctuated::Punctuated;
+    use syn::visit::Visit;
 
-    // Whether a `::` at this point starts a path: after nothing, a
-    // keyword, or punctuation other than a generic-closing `>`.
-    let mut open = true;
-    let mut joint: Option<char> = None;
-    let mut tokens = tokens.clone().into_iter().peekable();
-    while let Some(token) = tokens.next() {
-        let this_joint = match &token {
-            TokenTree::Punct(punct) if punct.spacing() == Spacing::Joint => Some(punct.as_char()),
-            _ => None,
-        };
-        match token {
-            TokenTree::Group(group) => {
-                crates_named(&group.stream(), out);
-                open = false;
+    struct Roots<'a>(&'a mut std::collections::BTreeSet<String>);
+
+    impl<'ast> Visit<'ast> for Roots<'_> {
+        // A path with a leading `::` names a crate.
+        fn visit_path(&mut self, path: &'ast syn::Path) {
+            if path.leading_colon.is_some() {
+                report_root(&path.segments[0].ident.to_string(), self.0);
             }
-            TokenTree::Ident(ident) => {
-                let ident = ident.to_string();
-                // The `::` arm below reads the ident after a leading `::`
-                // as a crate root. The derive list writes
-                // `schemars::JsonSchema` with no leading `::`, so the ident
-                // `schemars` is a crate root when `::` follows it. In
-                // `#[schemars(crate = "..")]` the same ident is the
-                // attribute name, followed by `(`, and is not one; the
-                // crate in that attribute is a string literal, which the
-                // literal arm reads.
-                let path_root = matches!(
-                    tokens.peek(),
-                    Some(TokenTree::Punct(next)) if next.as_char() == ':'
-                );
-                if ident == "schemars" && path_root {
-                    out.insert(ident.clone());
-                }
-                open = !["self", "super", "crate", "Self"].contains(&ident.as_str())
-                    && syn::parse_str::<syn::Ident>(&ident).is_err();
-            }
-            TokenTree::Literal(literal) => {
-                if let Some(path) = literal.to_string().strip_prefix("\"::") {
-                    report_root(path, out);
-                }
-                open = false;
-            }
-            TokenTree::Punct(punct) => {
-                let is_separator = punct.as_char() == ':'
-                    && punct.spacing() == Spacing::Joint
-                    && matches!(
-                        tokens.peek(),
-                        Some(TokenTree::Punct(next)) if next.as_char() == ':'
-                    );
-                if is_separator {
-                    tokens.next();
-                    if let (true, Some(TokenTree::Ident(ident))) = (open, tokens.peek()) {
-                        report_root(&ident.to_string(), out);
+            syn::visit::visit_path(self, path);
+        }
+
+        // In `<T>::f`, syn stores the `::` after the `>` as the path's
+        // leading colon, with the qualified self at position 0. That colon
+        // names no crate, so the path's segments are visited without it.
+        fn visit_type_path(&mut self, type_path: &'ast syn::TypePath) {
+            match &type_path.qself {
+                Some(qself) if qself.position == 0 => {
+                    self.visit_type(&qself.ty);
+                    for segment in &type_path.path.segments {
+                        self.visit_path_segment(segment);
                     }
-                    open = true;
-                } else {
-                    open = !(punct.as_char() == '>' && !matches!(joint, Some('-') | Some('=')));
                 }
+                _ => syn::visit::visit_type_path(self, type_path),
             }
         }
-        joint = this_joint;
+
+        // As above, for a path in expression position.
+        fn visit_expr_path(&mut self, expr_path: &'ast syn::ExprPath) {
+            match &expr_path.qself {
+                Some(qself) if qself.position == 0 => {
+                    self.visit_type(&qself.ty);
+                    for segment in &expr_path.path.segments {
+                        self.visit_path_segment(segment);
+                    }
+                }
+                _ => syn::visit::visit_expr_path(self, expr_path),
+            }
+        }
+
+        // A derive path of more than one segment names a crate whether or
+        // not it is rooted. Inside a `#[serde(..)]` or `#[schemars(..)]`
+        // attribute, an option whose string value begins with `::` names
+        // one: `crate`, `deserialize_with`, and `skip_serializing_if`.
+        fn visit_attribute(&mut self, attr: &'ast syn::Attribute) {
+            if attr.path().is_ident("derive") {
+                let derives = attr
+                    .parse_args_with(Punctuated::<syn::Path, Token![,]>::parse_terminated)
+                    .expect("a derive attribute lists paths");
+                for derive in &derives {
+                    if derive.leading_colon.is_some() || derive.segments.len() > 1 {
+                        report_root(&derive.segments[0].ident.to_string(), self.0);
+                    }
+                }
+            } else if attr.path().is_ident("serde") || attr.path().is_ident("schemars") {
+                let options = attr
+                    .parse_args_with(Punctuated::<syn::Meta, Token![,]>::parse_terminated)
+                    .expect("a serde or schemars attribute lists options");
+                for option in &options {
+                    if let syn::Meta::NameValue(option) = option
+                        && let syn::Expr::Lit(syn::ExprLit {
+                            lit: syn::Lit::Str(value),
+                            ..
+                        }) = &option.value
+                        && let Some(path) = value.value().strip_prefix("::")
+                    {
+                        report_root(path, self.0);
+                    }
+                }
+            }
+            syn::visit::visit_attribute(self, attr);
+        }
+
+        // The visit stops at a macro's arguments; `format!` and `vec!`
+        // take expressions.
+        fn visit_macro(&mut self, mac: &'ast syn::Macro) {
+            let args = mac
+                .parse_body_with(Punctuated::<syn::Expr, Token![,]>::parse_terminated)
+                .expect("macro arguments are expressions");
+            for arg in &args {
+                self.visit_expr(arg);
+            }
+            syn::visit::visit_macro(self, mac);
+        }
     }
+
+    Roots(out).visit_file(file);
 }
 
 /// Report the crate a path refers to, given the path after its leading
-/// `::`; toolchain crates are not dependencies.
+/// `::`; toolchain crates are not dependencies, and a path into the
+/// consumer's own modules names no crate.
 fn report_root(path: &str, out: &mut std::collections::BTreeSet<String>) {
     let root = path
         .split(|c: char| !(c.is_alphanumeric() || c == '_'))
         .next()
         .unwrap_or("");
-    if !root.is_empty() && !root.starts_with("r#") && !["std", "core", "alloc"].contains(&root) {
+    if !root.is_empty()
+        && !root.starts_with("r#")
+        && !["std", "core", "alloc", "self", "super", "crate", "Self"].contains(&root)
+    {
         out.insert(root.to_string());
     }
 }
