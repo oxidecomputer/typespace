@@ -70,15 +70,21 @@ impl SerdeDerives {
         self.serialize || self.deserialize || self.json_schema.is_some()
     }
 
-    /// An empty option list for a field or a variant of an item with these
-    /// derives.
-    pub(crate) fn attrs(self) -> SerdeAttrs {
+    /// The option list for a field of an item with these derives. It
+    /// starts empty: the `crate` options belong on the item.
+    pub(crate) fn field_attrs(self) -> SerdeAttrs {
         SerdeAttrs {
             derives: self,
             serde_crate: None,
             schemars_crate: None,
             options: Vec::new(),
         }
+    }
+
+    /// The option list for a variant of an item with these derives. It
+    /// starts empty, as a field's does.
+    pub(crate) fn variant_attrs(self) -> SerdeAttrs {
+        self.field_attrs()
     }
 
     /// The option list for the item itself: the `crate` option for each

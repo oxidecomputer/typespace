@@ -2074,7 +2074,7 @@ impl<'a, Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TypespaceRendere
             }
         });
 
-        let mut serde_options = serde_derives.attrs();
+        let mut serde_options = serde_derives.field_attrs();
 
         match json_name {
             StructPropertySerde::None => {}
