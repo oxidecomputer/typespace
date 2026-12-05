@@ -2557,8 +2557,12 @@ fn test_never_alias_rejected_unreferenced() {
     assert_eq!(type_id, "NeverAlias");
 }
 
-// `Box<!>` is rejected no matter how deeply it sits in the graph:
-// `Vec<Box<!>>` is the same meaningless indirection as a bare `Box<!>`.
+// `Box<T>` is transparent on the wire, so a `Box<!>` property would be
+// wire-identical to a bare `!` property but escape the skip that makes a
+// bare `!` property work, which recognizes only a property whose immediate
+// type is `Type::Never`. typespace rejects the wrapping outright, and no
+// matter how deeply it sits in the graph: `Vec<Box<!>>` is the same
+// meaningless indirection as a bare `Box<!>`.
 #[test]
 fn test_never_boxed_rejected_when_nested_in_vec() {
     let builder = typespace_builder!(never_settings(), {
