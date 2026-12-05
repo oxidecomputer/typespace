@@ -235,3 +235,66 @@ fn list_membership_is_json_equality_in_rendered_code() {
         "Deserialize reads an Inner before checking the list:\n{deserialize}"
     );
 }
+
+// schemars implements `JsonSchema` for `[T; N]` through N = 32, and for
+// `[T; 0]` whatever `T` is, and for tuples through arity 16; serde's array
+// impls stop at 32 as well. Trait resolution reads an array or a tuple as
+// `IfParameters` at any length, so a struct with a `[u8; 33]` field is
+// granted `JsonSchema` and the derive it emits does not compile. The
+// provision should depend on the length.
+#[test]
+#[ignore = "trait resolution ignores array length and tuple arity"]
+fn a_long_array_is_refused_json_schema() {
+    let settings = Settings::minimal().with_required_trait(TypespaceTrait::JsonSchema);
+    let builder = typespace_builder!(settings, {
+        struct Long {
+            data: [u8; 33],
+        }
+    });
+    assert!(
+        builder.finalize(no_cycles).is_err(),
+        "schemars has no JsonSchema impl for a 33-element array"
+    );
+}
+
+// A newtype's array constraint is written over the inner type's schema
+// keyword by keyword. Over a fixed-length inner that can loosen the
+// schema: `[u8; 4]` reports `maxItems: 4`, and `max_items = 8` replaces
+// it, so the schema accepts five elements the deserializer refuses.
+// Finalize should refuse a bound that disagrees with the inner's length,
+// or the renderer should keep the tighter one.
+#[test]
+#[ignore = "an array constraint can loosen a fixed-length inner's schema"]
+fn an_array_constraint_agrees_with_a_fixed_inner_length() {
+    let settings = Settings::minimal().with_required_trait(TypespaceTrait::JsonSchema08);
+    let builder = typespace_builder!(settings, {
+        #[max_items = 8]
+        struct Wide([u8; 4]);
+    });
+    assert!(
+        builder.finalize(no_cycles).is_err(),
+        "max_items 8 over [u8; 4] widens the schema past the type"
+    );
+}
+
+// A hand-written `JsonSchema` impl writes `schema_name` and leaves
+// `schema_id` to schemars's default, which returns the name; the derive
+// writes a `schema_id` of `module_path!()::Name`. Two hand-written types
+// with one name from two modules under one root schema therefore share
+// one `$defs` entry, and the second's constraints are dropped without a
+// report (reproduced against schemars 1.2: both `$ref`s reach the first
+// definition). The impl should write a module-qualified `schema_id`.
+#[test]
+#[ignore = "hand-written JsonSchema impls write no schema_id"]
+fn a_hand_written_json_schema_impl_writes_a_schema_id() {
+    for trait_ in [TypespaceTrait::JsonSchema08, TypespaceTrait::JsonSchema] {
+        let settings = Settings::minimal().with_required_trait(trait_);
+        let builder = typespace_builder!(settings, {
+            #[maximum = 10]
+            struct Count(u32);
+        });
+        let ts = builder.finalize(no_cycles).unwrap();
+        let rendered = common::codespace(&ts).into_stream().to_string();
+        assert!(rendered.contains("fn schema_id"), "{trait_}: {rendered}");
+    }
+}
