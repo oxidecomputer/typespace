@@ -1964,9 +1964,9 @@ fn test_never_optional() {
     }
 }
 
-/// A flattened property cannot be omitted, so `!` there is rejected.
+/// A flattened property must flatten as an object, and `Optional<!>` is
+/// not one, so finalize refuses it as any other non-object flatten.
 #[test]
-#[ignore]
 fn test_never_flattened_property() {
     let builder = typespace_builder!(never_settings(), {
         struct FlatHolder {
@@ -1976,12 +1976,16 @@ fn test_never_flattened_property() {
         }
     });
 
-    let Err(Error::NeverInValuePosition { position, name, .. }) = builder.finalize(no_cycles)
+    let Err(Error::InvalidFlatten {
+        type_name,
+        property,
+        ..
+    }) = builder.finalize(no_cycles)
     else {
-        panic!("expected finalize to fail with NeverInValuePosition");
+        panic!("expected finalize to refuse the flattened Optional<!>");
     };
-    assert_eq!(position, "property");
-    assert_eq!(name, "gone");
+    assert_eq!(type_name, "FlatHolder");
+    assert_eq!(property, "gone");
 }
 
 // A whole-type default value cannot supply a value for an `Optional<!>`
@@ -3873,10 +3877,9 @@ fn test_comparison_derives_typify_compat_off() {
     }
 }
 
-/// An enum carrying a whole-type default value renders no `Default`.
-///
-/// `feasibility` answers `IfSomeChildren` for such an enum, so
-/// `Default` is in its trait set, but nothing writes the impl.
+/// An enum with a whole-type default value derives `Default` with the
+/// named variant marked `#[default]`, and still deserializes that variant
+/// by name.
 #[test]
 fn test_default_enum_with_default_value() {
     let builder = typespace_builder!(default_settings(), {
@@ -4494,7 +4497,7 @@ fn test_default_value_container_kinds() {
 /// `[elem, ..].into_iter().collect()` expression the walk emits only
 /// needs `FromIterator`, which every one of these implements.
 #[test]
-#[ignore]
+#[ignore = "a Vec default renders as vec![..], which a configured vec type like VecDeque does not accept; goes with dropping the last vec! in generated code"]
 fn test_default_value_configured_containers() {
     let settings = default_settings()
         .with_vec_type(ContainerType::vec().with_path("::std::collections::VecDeque"))
