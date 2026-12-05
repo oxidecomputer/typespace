@@ -3103,9 +3103,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                             max: *max,
                             multiple_of: *multiple_of,
                         },
-                        _ => {
-                            unreachable!("only the numeric constraints report numeric keywords")
-                        }
+                        _ => unreachable!("only the numeric constraints report numeric keywords"),
                     };
                     JsonSchemaRepr {
                         type_ident: &name_ident,

@@ -20,7 +20,7 @@ use crate::build::FloatConstraint;
 use crate::output::Outputspace;
 use crate::settings::{GeneratedCrate, Std};
 
-/// A hand-written `JsonSchema` impl.
+/// Inputs for a hand-written `JsonSchema` impl.
 pub(crate) struct JsonSchemaRepr<'a> {
     /// The type the impl is for.
     pub type_ident: &'a Ident,
