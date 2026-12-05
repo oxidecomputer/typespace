@@ -332,11 +332,11 @@ where
     /// A derived `JsonSchema` impl refers to schemars by the path in the
     /// type's `#[schemars(crate = "..")]` attribute, and the type carries
     /// one such attribute. The 0.8 derive reads no `schemars08` helper
-    /// attribute that would name its crate apart from the 1.x one, so one
+    /// attribute that would set its crate path apart from the 1.x one, so one
     /// typespace implements one schemars version.
     #[error(
         "`JsonSchema` (schemars 1.x) and `JsonSchema08` (schemars 0.8) are \
-         both requested; a type's `#[schemars(crate = \"..\")]` attribute names \
+         both requested; a type's `#[schemars(crate = \"..\")]` attribute specifies \
          one schemars crate and the 0.8 derive has no `schemars08` helper \
          attribute of its own, so a typespace implements one schemars version"
     )]

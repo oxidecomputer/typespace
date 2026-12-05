@@ -227,7 +227,7 @@ macro_rules! implemented_traits {
 /// Render `ts` through codespace, checking that the crates the rendered
 /// code names are exactly the crates the codespace reports.
 ///
-/// The code names a crate by a path with a leading `::`, by a derive path
+/// The code refers to a crate by a path with a leading `::`, by a derive path
 /// of more than one segment, or in the string value of a serde or schemars
 /// `crate` option. A native's crate is the consumer's to report, not
 /// typespace's, so the crates of the natives declared in `ts` are left out
@@ -289,7 +289,7 @@ fn crates_named(file: &syn::File, out: &mut std::collections::BTreeSet<String>) 
     struct Roots<'a>(&'a mut std::collections::BTreeSet<String>);
 
     impl<'ast> Visit<'ast> for Roots<'_> {
-        // A path with a leading `::` names a crate.
+        // A path with a leading `::` starts at a crate.
         fn visit_path(&mut self, path: &'ast syn::Path) {
             if path.leading_colon.is_some() {
                 report_root(&path.segments[0].ident.to_string(), self.0);
@@ -299,7 +299,8 @@ fn crates_named(file: &syn::File, out: &mut std::collections::BTreeSet<String>) 
 
         // In `<T>::f`, syn stores the `::` after the `>` as the path's
         // leading colon, with the qualified self at position 0. That colon
-        // names no crate, so the path's segments are visited without it.
+        // is not a crate root, so the path's segments are visited without
+        // it.
         fn visit_type_path(&mut self, type_path: &'ast syn::TypePath) {
             match &type_path.qself {
                 Some(qself) if qself.position == 0 => {
@@ -325,10 +326,10 @@ fn crates_named(file: &syn::File, out: &mut std::collections::BTreeSet<String>) 
             }
         }
 
-        // A derive path of more than one segment names a crate whether or
-        // not it is rooted. Inside a `#[serde(..)]` or `#[schemars(..)]`
-        // attribute, an option whose string value begins with `::` names
-        // one: `crate`, `deserialize_with`, and `skip_serializing_if`.
+        // A derive path of more than one segment starts at a crate whether
+        // or not it is rooted. Inside a `#[serde(..)]` or `#[schemars(..)]`
+        // attribute, an option whose string value begins with `::` refers
+        // to one: `crate`, `deserialize_with`, and `skip_serializing_if`.
         fn visit_attribute(&mut self, attr: &'ast syn::Attribute) {
             if attr.path().is_ident("derive") {
                 let derives = attr
@@ -377,7 +378,7 @@ fn crates_named(file: &syn::File, out: &mut std::collections::BTreeSet<String>) 
 
 /// Report the crate a path refers to, given the path after its leading
 /// `::`; toolchain crates are not dependencies, and a path into the
-/// consumer's own modules names no crate.
+/// consumer's own modules has no crate root.
 fn report_root(path: &str, out: &mut std::collections::BTreeSet<String>) {
     let root = path
         .split(|c: char| !(c.is_alphanumeric() || c == '_'))
