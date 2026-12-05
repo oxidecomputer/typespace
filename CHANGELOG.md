@@ -3,21 +3,21 @@
 ## Next
 
 * `JsonSchema` is refused for a tuple struct whose rest elements it cannot
-  describe, rather than emitted with `additionalItems: true`
-* `Settings` loses `serde::Deserialize`
+  describe, rather than emitted with `additionalItems: true`.
+* `Settings` loses `serde::Deserialize`.
 * `Default` is no longer claimed for `::std::num::NonZero*` integers (because
-  they don't implement it)
+  they don't implement it).
 * A string length or item count bound past `u32::MAX`, which schemars 0.8
   cannot represent, is omitted from the `JsonSchema` impl rather than
-  truncated
-* `TypespaceTrait::JsonSchema` now refers to version 1.x of schemars
-* `TypespaceTrait::JsonSchema08` was added to refer to version 0.8 of schemars
-* Similarly for `GeneratedCrate::Schemars` and `GeneratedCrate::Schemars08`
+  truncated.
+* `TypespaceTrait::JsonSchema` now refers to version 1.x of schemars.
+* `TypespaceTrait::JsonSchema08` was added to refer to version 0.8 of schemars.
+* Similarly for `GeneratedCrate::Schemars` and `GeneratedCrate::Schemars08`.
 * Requesting both `JsonSchema` and `JsonSchema08` on one typespace fails
-  `finalize` with `Error::BothJsonSchemaTraits`
-* A type that derives from an overridden `serde` or schemars crate path
-  carries the derive's `#[serde(crate = "..")]` or `#[schemars(crate = "..")]`
-  attribute, so the derive's expansion compiles against the configured path.
+  `finalize` with `Error::BothJsonSchemaTraits`.
+* A type that derives from an overridden `serde` or `schemars` crate path
+  includes the `#[serde(crate = "..")]` or `#[schemars(crate = "..")]`
+  attribute.
 
 ## [0.1.4] - 2026-11-23
 
