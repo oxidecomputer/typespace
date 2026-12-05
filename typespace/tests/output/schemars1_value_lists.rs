@@ -33,12 +33,12 @@ impl<'de> ::serde::Deserialize<'de> for Allowed {
             .map_err(|e| { <D::Error as ::serde::de::Error>::custom(e.to_string()) })
     }
 }
-impl ::schemars1::JsonSchema for Allowed {
+impl ::schemars::JsonSchema for Allowed {
     fn schema_name() -> ::std::borrow::Cow<'static, str> {
         ::std::borrow::Cow::Borrowed("Allowed")
     }
-    fn json_schema(g: &mut ::schemars1::SchemaGenerator) -> ::schemars1::Schema {
-        let mut schema = <::std::string::String as ::schemars1::JsonSchema>::json_schema(
+    fn json_schema(g: &mut ::schemars::SchemaGenerator) -> ::schemars::Schema {
+        let mut schema = <::std::string::String as ::schemars::JsonSchema>::json_schema(
             g,
         );
         schema
@@ -91,12 +91,12 @@ impl<'de> ::serde::Deserialize<'de> for Denied {
             .map_err(|e| { <D::Error as ::serde::de::Error>::custom(e.to_string()) })
     }
 }
-impl ::schemars1::JsonSchema for Denied {
+impl ::schemars::JsonSchema for Denied {
     fn schema_name() -> ::std::borrow::Cow<'static, str> {
         ::std::borrow::Cow::Borrowed("Denied")
     }
-    fn json_schema(g: &mut ::schemars1::SchemaGenerator) -> ::schemars1::Schema {
-        let mut schema = <::std::string::String as ::schemars1::JsonSchema>::json_schema(
+    fn json_schema(g: &mut ::schemars::SchemaGenerator) -> ::schemars::Schema {
+        let mut schema = <::std::string::String as ::schemars::JsonSchema>::json_schema(
             g,
         );
         schema

@@ -38,12 +38,12 @@ impl<'de> ::serde::Deserialize<'de> for Count {
             .map_err(|e| { <D::Error as ::serde::de::Error>::custom(e.to_string()) })
     }
 }
-impl ::schemars1::JsonSchema for Count {
+impl ::schemars::JsonSchema for Count {
     fn schema_name() -> ::std::borrow::Cow<'static, str> {
         ::std::borrow::Cow::Borrowed("Count")
     }
-    fn json_schema(g: &mut ::schemars1::SchemaGenerator) -> ::schemars1::Schema {
-        let mut schema = <u32 as ::schemars1::JsonSchema>::json_schema(g);
+    fn json_schema(g: &mut ::schemars::SchemaGenerator) -> ::schemars::Schema {
+        let mut schema = <u32 as ::schemars::JsonSchema>::json_schema(g);
         schema
             .insert(
                 "minimum".to_string(),

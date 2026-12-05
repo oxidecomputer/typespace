@@ -44,12 +44,12 @@ impl<'de> ::serde::Deserialize<'de> for Closed {
             .map_err(|e| { <D::Error as ::serde::de::Error>::custom(e.to_string()) })
     }
 }
-impl ::schemars1::JsonSchema for Closed {
+impl ::schemars::JsonSchema for Closed {
     fn schema_name() -> ::std::borrow::Cow<'static, str> {
         ::std::borrow::Cow::Borrowed("Closed")
     }
-    fn json_schema(g: &mut ::schemars1::SchemaGenerator) -> ::schemars1::Schema {
-        let mut schema = <f64 as ::schemars1::JsonSchema>::json_schema(g);
+    fn json_schema(g: &mut ::schemars::SchemaGenerator) -> ::schemars::Schema {
+        let mut schema = <f64 as ::schemars::JsonSchema>::json_schema(g);
         schema
             .insert(
                 "minimum".to_string(),
@@ -114,12 +114,12 @@ impl<'de> ::serde::Deserialize<'de> for Open {
             .map_err(|e| { <D::Error as ::serde::de::Error>::custom(e.to_string()) })
     }
 }
-impl ::schemars1::JsonSchema for Open {
+impl ::schemars::JsonSchema for Open {
     fn schema_name() -> ::std::borrow::Cow<'static, str> {
         ::std::borrow::Cow::Borrowed("Open")
     }
-    fn json_schema(g: &mut ::schemars1::SchemaGenerator) -> ::schemars1::Schema {
-        let mut schema = <f64 as ::schemars1::JsonSchema>::json_schema(g);
+    fn json_schema(g: &mut ::schemars::SchemaGenerator) -> ::schemars::Schema {
+        let mut schema = <f64 as ::schemars::JsonSchema>::json_schema(g);
         schema
             .insert(
                 "exclusiveMinimum".to_string(),

@@ -37,14 +37,14 @@ impl<'de> ::serde::Deserialize<'de> for Tags {
             .map_err(|e| { <D::Error as ::serde::de::Error>::custom(e.to_string()) })
     }
 }
-impl ::schemars1::JsonSchema for Tags {
+impl ::schemars::JsonSchema for Tags {
     fn schema_name() -> ::std::borrow::Cow<'static, str> {
         ::std::borrow::Cow::Borrowed("Tags")
     }
-    fn json_schema(g: &mut ::schemars1::SchemaGenerator) -> ::schemars1::Schema {
+    fn json_schema(g: &mut ::schemars::SchemaGenerator) -> ::schemars::Schema {
         let mut schema = <::std::vec::Vec<
             ::std::string::String,
-        > as ::schemars1::JsonSchema>::json_schema(g);
+        > as ::schemars::JsonSchema>::json_schema(g);
         schema
             .insert(
                 "minItems".to_string(),

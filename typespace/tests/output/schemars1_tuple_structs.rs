@@ -48,12 +48,12 @@ impl<'de> ::serde::Deserialize<'de> for FixedTuple {
         deserializer.deserialize_seq(Visitor)
     }
 }
-impl ::schemars1::JsonSchema for FixedTuple {
+impl ::schemars::JsonSchema for FixedTuple {
     fn schema_name() -> ::std::borrow::Cow<'static, str> {
         ::std::borrow::Cow::Borrowed("FixedTuple")
     }
-    fn json_schema(g: &mut ::schemars1::SchemaGenerator) -> ::schemars1::Schema {
-        let mut schema = ::schemars1::Schema::default();
+    fn json_schema(g: &mut ::schemars::SchemaGenerator) -> ::schemars::Schema {
+        let mut schema = ::schemars::Schema::default();
         schema
             .insert(
                 "title".to_string(),
@@ -154,12 +154,12 @@ impl<'de> ::serde::Deserialize<'de> for OpenTuple {
         deserializer.deserialize_seq(Visitor)
     }
 }
-impl ::schemars1::JsonSchema for OpenTuple {
+impl ::schemars::JsonSchema for OpenTuple {
     fn schema_name() -> ::std::borrow::Cow<'static, str> {
         ::std::borrow::Cow::Borrowed("OpenTuple")
     }
-    fn json_schema(g: &mut ::schemars1::SchemaGenerator) -> ::schemars1::Schema {
-        let mut schema = ::schemars1::Schema::default();
+    fn json_schema(g: &mut ::schemars::SchemaGenerator) -> ::schemars::Schema {
+        let mut schema = ::schemars::Schema::default();
         schema
             .insert(
                 "title".to_string(),

@@ -3,17 +3,15 @@
 //! Render with `TypespaceTrait::JsonSchema`, compile the output against
 //! schemars 1.x, and assert the schemas it produces.
 
-// This test binary's `schemars` is 0.8, which the other tests build
-// against, and a crate has one extern prelude, so the 1.x crate is the
-// renamed dependency `schemars1` and the output is rendered under that
-// crate path. The snapshots therefore show what a consumer that names
-// schemars 1.x `schemars1` gets: `::schemars1::` paths and a
-// `#[schemars(crate = "::schemars1")]` attribute on every derive. The
-// default `::schemars` form is pinned by trait_request's canonical_path
-// assertions.
+// Generated code names schemars `::schemars`. The workspace names its 1.x
+// dependency `schemars1`, since `schemars` is 0.8 for every other test, and
+// this binds `schemars` to the 1.x crate for this test binary alone: an
+// `extern crate` item at a crate root shadows the extern prelude entry of
+// the same name.
+extern crate schemars1 as schemars;
 
 use typespace::error::{Error, OffenderReason};
-use typespace::settings::{GeneratedCrate, Settings};
+use typespace::settings::Settings;
 use typespace::{TypespaceTrait, no_cycles};
 use typespace_test_macro::{check_and_include, typespace_builder};
 
@@ -23,13 +21,12 @@ fn settings() -> Settings {
         .with_required_trait(TypespaceTrait::Serialize)
         .with_required_trait(TypespaceTrait::Deserialize)
         .with_required_trait(TypespaceTrait::JsonSchema)
-        .with_crate_path(GeneratedCrate::Schemars, "::schemars1")
 }
 
 /// The schema schemars 1.x reports for a type, as a JSON value.
 macro_rules! schema_of {
     ($ty:ty) => {
-        serde_json::to_value(schemars1::schema_for!($ty)).unwrap()
+        serde_json::to_value(schemars::schema_for!($ty)).unwrap()
     };
 }
 
