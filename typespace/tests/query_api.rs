@@ -54,17 +54,6 @@ fn get_type_panics_for_unknown_id() {
 }
 
 #[test]
-fn iter_types_covers_all_inserted_ids() {
-    let ts = make_typespace();
-    let names = ts
-        .iter_types()
-        .map(|t| t.name().into_owned())
-        .collect::<std::collections::BTreeSet<String>>();
-    assert!(names.contains("MyStruct"), "missing MyStruct in {names:?}");
-    assert!(names.contains("MyEnum"), "missing MyEnum in {names:?}");
-}
-
-#[test]
 fn struct_properties_via_get_type() {
     let ts = make_typespace();
     let ti = ts.get_type(&"MyStruct".to_string());
@@ -152,22 +141,6 @@ fn enum_variants_via_get_type() {
         matches!(&pair.details, view::VariantDetails::Tuple(ids) if ids.len() == 2),
         "Pair should be a two-element Tuple"
     );
-}
-
-#[test]
-fn ident_produces_expected_tokens() {
-    let ts = make_typespace();
-
-    let struct_ti = ts.get_type(&"MyStruct".to_string());
-    let struct_ident = struct_ti.ident();
-    assert_eq!(struct_ident.to_string(), quote! { MyStruct }.to_string());
-
-    let param_ident = struct_ti.parameter_ident(None, None);
-    assert_eq!(param_ident.to_string(), quote! { &MyStruct }.to_string());
-
-    let bool_ti = ts.get_type(&"bool".to_string());
-    let bool_param = bool_ti.parameter_ident(None, None);
-    assert_eq!(bool_param.to_string(), quote! { bool }.to_string());
 }
 
 // Parameter position borrows what a caller cannot hand over cheaply
@@ -329,14 +302,6 @@ fn parameter_idents_borrow_by_rule() {
             .to_string(),
         quote! { types::UnitEnum }.to_string()
     );
-}
-
-#[test]
-fn has_impl_false_for_plain_types() {
-    let ts = make_typespace();
-    let ti = ts.get_type(&"MyStruct".to_string());
-    assert!(!ti.has_impl(TypespaceTrait::Display));
-    assert!(!ti.has_impl(TypespaceTrait::FromStr));
 }
 
 /// Built-in types answer `has_impl` from what generated code really

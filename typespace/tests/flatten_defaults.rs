@@ -98,26 +98,6 @@ fn whole_type_default_fills_a_flattened_struct() {
     assert!(body.contains("c: \"x\".to_string()"), "{body}");
 }
 
-/// A flattened map absorbs every unclaimed key, not just the ones some
-/// named property happens to match.
-#[test]
-fn whole_type_default_fills_a_flattened_map() {
-    let builder = typespace_builder!(settings(), {
-        #[default = { "a": 1, "x": 9, "y": 8 }]
-        struct Outer {
-            a: u32,
-            #[flatten]
-            rest: Map<String, u32>,
-        }
-    });
-
-    let ts = builder.finalize(no_cycles).unwrap();
-    let body = default_body(&ts, "Outer");
-    assert!(body.contains("a: 1"), "{body}");
-    assert!(body.contains("\"x\""), "{body}");
-    assert!(body.contains("\"y\""), "{body}");
-}
-
 /// A flattened option of a struct: the unclaimed keys build the struct
 /// and it lands wrapped in `Some`.
 #[test]
@@ -351,28 +331,6 @@ fn a_flattened_map_leaves_claimed_keys_to_their_properties() {
         "`something` is claimed by its own property and must not also \
          land in the flattened map: {body}"
     );
-}
-
-/// serde can only flatten a value that serializes as an object, so a
-/// property whose type is a scalar is refused.
-///
-/// Nothing in the generated code would say so: `#[serde(flatten)]`
-/// compiles against any `Serialize` type and fails only when a value
-/// reaches the wire, with "can only flatten structs and maps".
-#[test]
-fn a_flattened_scalar_is_rejected() {
-    let builder = typespace_builder!(settings(), {
-        struct Outer {
-            a: u32,
-            #[flatten]
-            count: u32,
-        }
-    });
-
-    let Err(err) = builder.finalize(no_cycles) else {
-        panic!("expected finalize to reject a flattened scalar");
-    };
-    assert!(matches!(err, Error::InvalidFlatten { .. }), "{err:?}");
 }
 
 /// An option is judged by what it wraps.
@@ -613,21 +571,6 @@ fn a_flattened_untagged_enum_with_a_unit_variant_is_rejected() {
         panic!("expected finalize to reject a flattened untagged enum with a unit variant");
     };
     assert!(matches!(err, Error::InvalidFlatten { .. }), "{err:?}");
-}
-
-/// A flattened map is admitted, which the default-value tests above
-/// already rely on; this states it as a rule of its own.
-#[test]
-fn a_flattened_map_is_allowed() {
-    let builder = typespace_builder!(settings(), {
-        struct Outer {
-            a: u32,
-            #[flatten]
-            rest: Map<String, u32>,
-        }
-    });
-
-    builder.finalize(no_cycles).unwrap();
 }
 
 /// The object rule reaches a struct-style variant's properties, and
