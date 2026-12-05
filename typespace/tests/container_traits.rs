@@ -139,9 +139,13 @@ fn an_exotic_map_declaration_reads_back_as_written() {
     );
 }
 
-// The set and vec positions carry their own declarations.
+// The set and vec positions carry their own declarations. A vec demands
+// nothing of its element by default, and states an obligation the same
+// way a map or a set does.
 #[test]
 fn set_and_vec_containers_are_declared_separately() {
+    assert!(ContainerType::vec().obligation(0).is_empty());
+
     let settings = Settings::minimal()
         .with_set_type(ContainerType::hash_set())
         .with_vec_type(
@@ -161,29 +165,11 @@ fn set_and_vec_containers_are_declared_separately() {
         settings.vec_type.obligation(0),
         &set([TypespaceTrait::Clone])
     );
+    assert_eq!(settings.vec_type.obligations().len(), 1);
     assert_eq!(
         settings.vec_type.provision(TypespaceTrait::Ord),
         TraitProvision::IfParameters
     );
-}
-
-// A vec demands nothing of its element by default, and states an
-// obligation the same way a map or a set does.
-#[test]
-fn a_vec_states_an_element_obligation() {
-    assert!(ContainerType::vec().obligation(0).is_empty());
-
-    let settings = Settings::minimal().with_vec_type(
-        ContainerType::vec()
-            .with_path("::smallvec::SmallVec")
-            .with_obligations([set([TypespaceTrait::Clone, TypespaceTrait::Default])]),
-    );
-
-    assert_eq!(
-        settings.vec_type.obligation(0),
-        &set([TypespaceTrait::Clone, TypespaceTrait::Default])
-    );
-    assert_eq!(settings.vec_type.obligations().len(), 1);
     // The obligation is the only departure from `Vec`: what the
     // container implements is the forwarding table still.
     assert_eq!(
