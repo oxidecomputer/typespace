@@ -8203,7 +8203,7 @@ fn test_optional_nullable_custom_default() {
 // walk follows aliases and boxes, so it can reach an id it already
 // passed. `query_api`'s has_impl_survives_an_alias_cycle_through_a_box
 // builds the same loop. Without a guard the walk never returns; with
-// one, the rest has no element type to name and `JsonSchema08` is
+// one, the rest has no element type to name and `JsonSchema` is
 // refused. No runtime coverage: `type A = Box<A>;` has no finite Rust
 // value, so the rendered code cannot compile.
 #[test]
@@ -8216,7 +8216,7 @@ fn test_tuple_struct_rest_cycles_through_a_box() {
         }
     );
     let Err(Error::TraitConflicts { conflicts }) = builder.finalize(no_cycles) else {
-        panic!("expected finalize to refuse JsonSchema08 on a cycling rest");
+        panic!("expected finalize to refuse JsonSchema on a cycling rest");
     };
     assert_eq!(conflicts.len(), 1, "{conflicts:#?}");
     assert_eq!(conflicts[0].offender, "T");
@@ -8449,7 +8449,7 @@ fn test_tuple_struct_rest_items() {
     }
 }
 
-// A rest whose elements the schema cannot name gets no `JsonSchema08`
+// A rest whose elements the schema cannot name gets no `JsonSchema`
 // rather than an unconstrained `additionalItems`. A native type hides
 // its elements and a unit struct's constant array holds values rather
 // than types, so finalize refuses those outright. A container with a
@@ -8476,7 +8476,7 @@ fn test_tuple_struct_rest_unknown_items() {
         }
     );
     let Err(Error::TraitConflicts { conflicts }) = builder.finalize(no_cycles) else {
-        panic!("expected finalize to refuse JsonSchema08 on every rest");
+        panic!("expected finalize to refuse JsonSchema on every rest");
     };
     assert_eq!(conflicts.len(), 3, "{conflicts:#?}");
     for conflict in &conflicts {

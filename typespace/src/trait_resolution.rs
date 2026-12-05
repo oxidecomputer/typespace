@@ -785,7 +785,7 @@ where
                         Feasibility::IfAllChildren
                     }
                 }
-                // Either impl describes the rest by its element type, in
+                // The impl describes the rest by its element type, in
                 // `additionalItems` or `items`, so that type needs the trait
                 // too. The rest itself is a child and provides the trait on
                 // its own terms, which for a container with an unconditional
@@ -1409,9 +1409,8 @@ where
             // that trait don't need to worry about wrapped types (as we do
             // above) only due to the traits that might appear here: Default,
             // FromStr, and Display--none of which propagate through a struct's
-            // optional Option fields--and the JsonSchema traits, whose one
-            // obligation names a tuple struct's rest element, never a
-            // property. For the
+            // optional Option fields--and JsonSchema, whose one obligation
+            // names a tuple struct's rest element, never a property. For the
             // same reason, we don't need to consider supertraits because none
             // of those traits have any.
             for (trait_name, obligations) in some_children {

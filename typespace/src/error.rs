@@ -908,8 +908,8 @@ pub enum OffenderReason {
     /// `JsonSchema` impl describes the rest by its element
     /// type in `additionalItems`, so a rest with no nameable element
     /// type has no faithful description. Give the rest a type the walk
-    /// can see into, a `Vec` say, or do not ask this type for either
-    /// `JsonSchema` trait.
+    /// can see into, a `Vec` say, or do not ask this type for
+    /// `JsonSchema`.
     RestElementsUnknown {
         /// The number of fixed fields before the rest.
         fixed: usize,

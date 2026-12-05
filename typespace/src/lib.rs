@@ -303,9 +303,9 @@ pub enum TypespaceTrait {
     /// A map's key is treated as bound by this trait, which schemars 1.x
     /// requires and schemars 0.8 does not: 0.8 renders a map key as a
     /// schema string whatever the key type is, so its map impls bound
-    /// only the value. typespace tracks one `JsonSchema08` across both, and
-    /// states the stronger form, so a 0.8 consumer whose map key lacks
-    /// the trait is refused a typespace that would have compiled.
+    /// only the value. typespace's `JsonSchema08` states the stronger form
+    /// so the two traits agree, and a 0.8 consumer whose map key lacks the
+    /// trait is refused a typespace that would have compiled.
     JsonSchema08,
     /// schemars 1.x's `JsonSchema` trait. The Rust trait keeps its name; this
     /// variant names the version.
