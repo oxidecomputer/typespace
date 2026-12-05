@@ -54,6 +54,17 @@ fn get_type_panics_for_unknown_id() {
 }
 
 #[test]
+fn iter_types_covers_all_inserted_ids() {
+    let ts = make_typespace();
+    let names = ts
+        .iter_types()
+        .map(|t| t.name().into_owned())
+        .collect::<std::collections::BTreeSet<String>>();
+    assert!(names.contains("MyStruct"), "missing MyStruct in {names:?}");
+    assert!(names.contains("MyEnum"), "missing MyEnum in {names:?}");
+}
+
+#[test]
 fn struct_properties_via_get_type() {
     let ts = make_typespace();
     let ti = ts.get_type(&"MyStruct".to_string());
