@@ -790,12 +790,12 @@ where
                 // rest itself is a child and provides the trait on its own
                 // terms, which for a container with an unconditional
                 // provision says nothing about the element.
-                TypespaceTrait::JsonSchema => match rest {
+                TypespaceTrait::JsonSchema08 => match rest {
                     None => Feasibility::IfAllChildren,
                     Some(rest_id) => match crate::array_elements(types, rest_id) {
                         Some(ArrayElements::Of { element, .. }) => {
                             Feasibility::IfAllChildrenAnd(vec![Obligation {
-                                required: TypespaceTrait::JsonSchema,
+                                required: TypespaceTrait::JsonSchema08,
                                 path: vec![
                                     PathStep {
                                         type_id: type_id.clone(),
@@ -841,7 +841,7 @@ where
             // A JSON schema constraint is reported as part of the type's
             // schema, so the trait exists only if schemars can represent the
             // constraint; see `schemars_unrepresentable`.
-            TypespaceTrait::JsonSchema => match constraints {
+            TypespaceTrait::JsonSchema08 => match constraints {
                 NewtypeConstraints::JsonSchema(JsonValue(schema)) => {
                     match schemars_unrepresentable(schema) {
                         Err(keyword) => {
@@ -1400,7 +1400,7 @@ where
             // that trait don't need to worry about wrapped types (as we do
             // above) only due to the traits that might appear here: Default,
             // FromStr, and Display--none of which propagate through a struct's
-            // optional Option fields--and JsonSchema, whose one obligation
+            // optional Option fields--and JsonSchema08, whose one obligation
             // names a tuple struct's rest element, never a property. For the
             // same reason, we don't need to consider supertraits because none
             // of those traits have any.
@@ -1410,7 +1410,7 @@ where
                         TypespaceTrait::Display,
                         TypespaceTrait::FromStr,
                         TypespaceTrait::Default,
-                        TypespaceTrait::JsonSchema,
+                        TypespaceTrait::JsonSchema08,
                     ]
                     .contains(&trait_name)
                 );
@@ -3818,7 +3818,7 @@ mod tests {
                 TypespaceTrait::Debug,
                 TypespaceTrait::Serialize,
                 TypespaceTrait::Deserialize,
-                TypespaceTrait::JsonSchema,
+                TypespaceTrait::JsonSchema08,
                 TypespaceTrait::PartialEq,
                 TypespaceTrait::PartialOrd,
             ])
@@ -5195,12 +5195,12 @@ mod tests {
     #[test]
     fn probe_tuple_struct_rest_element_loss_reaches_the_tuple() {
         let builder = typespace_builder!(
-            minimal_with_desired([TypespaceTrait::JsonSchema]).with_vec_type(
+            minimal_with_desired([TypespaceTrait::JsonSchema08]).with_vec_type(
                 ContainerType::new("super::OpaqueVec", [TypespaceTraitSet::empty()])
-                    .with_provision(TypespaceTrait::JsonSchema, TraitProvision::Always),
+                    .with_provision(TypespaceTrait::JsonSchema08, TraitProvision::Always),
             ),
             {
-                native super::NoSchema: !JsonSchema;
+                native super::NoSchema: !JsonSchema08;
                 struct Elementless(u32, #[flatten] Vec<super::NoSchema>);
             }
         );

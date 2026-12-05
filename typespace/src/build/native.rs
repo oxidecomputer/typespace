@@ -122,7 +122,7 @@ impl<Id> Native<Id> {
                 TypespaceTrait::Debug,
                 TypespaceTrait::Serialize,
                 TypespaceTrait::Deserialize,
-                TypespaceTrait::JsonSchema,
+                TypespaceTrait::JsonSchema08,
                 TypespaceTrait::Ord,
                 TypespaceTrait::PartialOrd,
                 TypespaceTrait::Eq,

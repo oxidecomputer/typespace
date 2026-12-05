@@ -9,7 +9,7 @@ use quote::{format_ident, quote};
 
 use crate::build::{JsonValue, Type, TypeCommon, TypeCommonBuilt, integer_width, validate_ident};
 use crate::error::{Error, NameAxis};
-use crate::json_schema::{Attribute, Base, JsonSchemaImpl};
+use crate::json_schema::{Attribute, Base, JsonSchemaRepr};
 use crate::output::Outputspace;
 use crate::serde_attrs::SerdeDerives;
 use crate::settings::GeneratedCrate;
@@ -1266,7 +1266,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
         // TODO 9/10/2026
         // Do we only want to do this if `rest` is Some? Or do we want to err
         // on the side of more generated and less derive impls?
-        let json_schema_impl = traits.remove(TypespaceTrait::JsonSchema).then(|| {
+        let json_schema_impl = traits.remove_json_schema().map(|json_schemas| {
             let len = fields.len();
 
             // The rest's elements are described by their type in
@@ -1283,7 +1283,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
                         ArrayElements::Of { element, .. } => element,
                         ArrayElements::Unknown { .. } => {
                             unreachable!(
-                                "finalize refuses JsonSchema on a rest of unknown elements"
+                                "finalize refuses JsonSchema08 on a rest of unknown elements"
                             )
                         }
                     };
@@ -1300,7 +1300,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
                 crate::value_tokens::value_tokens(value, &serde_json)
             });
 
-            JsonSchemaImpl {
+            JsonSchemaRepr {
                 type_ident: &name_ident,
                 name,
                 base: Base::Fresh,
@@ -1318,7 +1318,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
                     },
                 ],
             }
-            .render(out)
+            .render(json_schemas, out)
         });
 
         let default_impl = if let Some(JsonValue(value)) = default
@@ -1836,7 +1836,7 @@ impl<Id> NewtypeStruct<Id> {
 /// Given a JSON schema (that's used as an applied constraint), we need to
 /// validate whether it can be faithfully represented by schemars 0.8's
 /// structures. Otherwise, an implementation of `JsonSchema` for the generated
-/// type wouldn't be possible (and we should only be here if `JsonSchema` is
+/// type wouldn't be possible (and we should only be here if `JsonSchema08` is
 /// among the desired or required traits).
 ///
 /// Return () on success and the first keyword of the schema that schemars 0.8
@@ -2644,7 +2644,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 // As with Deserialize, serde::JsonSchema requires a custom
                 // impl. If it's present in the set of derives, remove it and
                 // generate something that accurately models the type.
-                let json_schema_impl = traits.remove(TypespaceTrait::JsonSchema).then(|| {
+                let json_schema_impl = traits.remove_json_schema().map(|json_schemas| {
                     let serde_json = out.crate_path(GeneratedCrate::SerdeJson);
                     let value_tokens = values
                         .iter()
@@ -2656,13 +2656,13 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                         NewtypeConstraints::DenyList(_) => Attribute::Deny(value_tokens),
                         _ => unreachable!(),
                     };
-                    JsonSchemaImpl {
+                    JsonSchemaRepr {
                         type_ident: &name_ident,
                         name,
                         base: Base::Inner(&inner_ident),
                         attributes: vec![constraint],
                     }
-                    .render(out)
+                    .render(json_schemas, out)
                 });
 
                 // Trait resolution grants FromStr only when the inner type
@@ -2762,8 +2762,8 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     }
                 });
 
-                let json_schema_impl = traits.remove(TypespaceTrait::JsonSchema).then(|| {
-                    JsonSchemaImpl {
+                let json_schema_impl = traits.remove_json_schema().map(|json_schemas| {
+                    JsonSchemaRepr {
                         type_ident: &name_ident,
                         name,
                         base: Base::Inner(&inner_ident),
@@ -2775,7 +2775,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                             Attribute::Patterns(patterns),
                         ],
                     }
-                    .render(out)
+                    .render(json_schemas, out)
                 });
 
                 let from_str_impl = traits.remove(TypespaceTrait::FromStr).then(|| {
@@ -2988,8 +2988,8 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
 
                 // The reported schema is the inner type's with the length
                 // keywords set.
-                let json_schema_impl = traits.remove(TypespaceTrait::JsonSchema).then(|| {
-                    JsonSchemaImpl {
+                let json_schema_impl = traits.remove_json_schema().map(|json_schemas| {
+                    JsonSchemaRepr {
                         type_ident: &name_ident,
                         name,
                         base: Base::Inner(&inner_ident),
@@ -2998,7 +2998,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                             max: *max,
                         }],
                     }
-                    .render(out)
+                    .render(json_schemas, out)
                 });
 
                 quote! {
@@ -3083,7 +3083,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     }
                 });
 
-                let json_schema_impl = traits.remove(TypespaceTrait::JsonSchema).then(|| {
+                let json_schema_impl = traits.remove_json_schema().map(|json_schemas| {
                     let constraint = match constraints {
                         NewtypeConstraints::Integer {
                             min,
@@ -3105,13 +3105,13 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                         },
                         _ => unreachable!("only the numeric constraints report numeric keywords"),
                     };
-                    JsonSchemaImpl {
+                    JsonSchemaRepr {
                         type_ident: &name_ident,
                         name,
                         base: Base::Inner(&inner_ident),
                         attributes: vec![constraint],
                     }
-                    .render(out)
+                    .render(json_schemas, out)
                 });
 
                 quote! {
@@ -3218,14 +3218,14 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 // An instance of this type is an inner value that also
                 // satisfies the stored schema. The reported schema is the
                 // allOf of the two.
-                let json_schema_impl = traits.remove(TypespaceTrait::JsonSchema).then(|| {
-                    JsonSchemaImpl {
+                let json_schema_impl = traits.remove_json_schema().map(|json_schemas| {
+                    JsonSchemaRepr {
                         type_ident: &name_ident,
                         name,
                         base: Base::InnerAnd(&inner_ident),
                         attributes: vec![Attribute::Fragment(schema)],
                     }
-                    .render(out)
+                    .render(json_schemas, out)
                 });
 
                 let jsonschema = out.crate_path(GeneratedCrate::Jsonschema);

@@ -15,12 +15,13 @@
 use proc_macro2::{Ident, TokenStream};
 use quote::quote;
 
+use crate::TypespaceTrait;
 use crate::build::FloatConstraint;
 use crate::output::Outputspace;
 use crate::settings::{GeneratedCrate, Std};
 
-/// A hand-written `JsonSchema` impl.
-pub(crate) struct JsonSchemaImpl<'a> {
+/// Inputs for a hand-written `JsonSchema` impl.
+pub(crate) struct JsonSchemaRepr<'a> {
     /// The type the impl is for.
     pub type_ident: &'a Ident,
     /// The name `schema_name` reports.
@@ -136,16 +137,27 @@ impl StdPaths {
     }
 }
 
-impl JsonSchemaImpl<'_> {
+impl JsonSchemaRepr<'_> {
+    /// One impl per `JsonSchema` trait in `traits`.
+    pub(crate) fn render(self, traits: Vec<TypespaceTrait>, out: &mut Outputspace) -> TokenStream {
+        let impls = traits.into_iter().map(|trait_| match trait_ {
+            TypespaceTrait::JsonSchema08 => self.render_08(out),
+            _ => unreachable!("{trait_} is not a JsonSchema trait; step 2 adds JsonSchema"),
+        });
+        quote! {
+            #( #impls )*
+        }
+    }
+
     /// The impl, for schemars 0.8.
-    pub(crate) fn render(self, out: &mut Outputspace) -> TokenStream {
+    fn render_08(&self, out: &mut Outputspace) -> TokenStream {
         let Self {
             type_ident,
             name,
             base,
             attributes,
         } = self;
-        let schemars = out.crate_path(GeneratedCrate::Schemars);
+        let schemars = out.crate_path(GeneratedCrate::Schemars08);
         let std_paths = StdPaths::new(&out.settings().std);
         let rendered = attributes
             .iter()

@@ -74,7 +74,7 @@ fn a_declaration_answers_every_trait() {
         (Debug, IfParameters),
         (Serialize, IfParameters),
         (Deserialize, IfParameters),
-        (JsonSchema, IfParameters),
+        (JsonSchema08, IfParameters),
         (Display, Never),
         (FromStr, Never),
         (Eq, IfParameters),
@@ -281,19 +281,19 @@ fn cardinality_mismatch_is_rejected_at_finalization() {
     );
 }
 
-// A map key is demanded JsonSchema even where schemars 0.8 would not
+// A map key is demanded JsonSchema08 even where schemars 0.8 would not
 // need it. The graph, roughly:
 //
 //     struct Holder { m: BTreeMap<::ext::RawKey, u32> }
 //
-// where RawKey declares neither JsonSchema nor anything else beyond the
+// where RawKey declares neither JsonSchema08 nor anything else beyond the
 // serde four. Under schemars 0.8 the derive compiles anyway, since its
 // map impls bound only the value; under 1.x the key is bound and the
-// refusal is right. typespace has one JsonSchema trait for both and
+// refusal is right. typespace has one JsonSchema08 trait for both and
 // states the stronger form, so this refusal is deliberate.
 #[test]
 fn json_schema_demanded_of_map_key() {
-    let settings = Settings::minimal().with_required_trait(TypespaceTrait::JsonSchema);
+    let settings = Settings::minimal().with_required_trait(TypespaceTrait::JsonSchema08);
     let builder = typespace_builder!(settings, {
         native ::ext::RawKey: Clone + Debug + Serialize + Deserialize;
 
@@ -303,10 +303,10 @@ fn json_schema_demanded_of_map_key() {
     });
 
     let Err(err) = builder.finalize(no_cycles) else {
-        panic!("the key is demanded JsonSchema");
+        panic!("the key is demanded JsonSchema08");
     };
     let rendered = err.to_string();
-    assert!(rendered.contains("JsonSchema"), "{rendered}");
+    assert!(rendered.contains("JsonSchema08"), "{rendered}");
 }
 
 // The wrapper takes exactly one parameter; a declaration with any other

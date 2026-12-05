@@ -41,7 +41,7 @@
 //! every string would make every later variant unreachable, so the
 //! trait is refused instead of emitted as a trap.
 //! [`OffenderReason::SchemaKeyword`] is a JSON schema constraint that
-//! schemars cannot report faithfully, so `JsonSchema` is refused rather
+//! schemars cannot report faithfully, so `JsonSchema08` is refused rather
 //! than emitted with the constraint silently dropped.
 //! [`OffenderReason::RestElementsUnknown`] is a tuple struct whose rest
 //! has no element type the schema can name, refused for the same
@@ -851,7 +851,7 @@ pub enum OffenderReason {
     /// too, since its target lives in the document the constraint came
     /// from, and a `$schema` is allowed only when it names draft-07.
     /// Rewrite the constraint in draft-07 terms, or do not ask this
-    /// type for `JsonSchema`.
+    /// type for `JsonSchema08`.
     SchemaKeyword {
         /// The first keyword schemars cannot hold, `prefixItems` say,
         /// or the parse error for a schema schemars cannot read at all.
@@ -864,7 +864,7 @@ pub enum OffenderReason {
     /// type in `additionalItems`, so a rest with no nameable element
     /// type has no faithful description. Give the rest a type the walk
     /// can see into, a `Vec` say, or do not ask this type for
-    /// `JsonSchema`.
+    /// `JsonSchema08`.
     RestElementsUnknown {
         /// The number of fixed fields before the rest.
         fixed: usize,

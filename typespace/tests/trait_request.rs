@@ -48,6 +48,19 @@ fn a_bare_identifier_is_foreign() {
     assert_eq!(path_of(&derive), "Deftly");
 }
 
+/// A bare `JsonSchema` is every schemars version's trait name and none in
+/// particular, so it is neither foreign nor a modeled trait.
+#[test]
+fn a_bare_json_schema_is_refused() {
+    let err = ForeignTrait::new("JsonSchema").unwrap_err();
+    assert!(
+        err.reason
+            .contains("with_required_trait(TypespaceTrait::JsonSchema08)"),
+        "{err}"
+    );
+    assert!(TraitSpec::parse("JsonSchema").is_err());
+}
+
 /// Anything syn cannot read as a path is refused.
 #[test]
 fn a_non_path_is_not_foreign() {
@@ -73,7 +86,7 @@ fn parse_recognizes_a_modeled_trait() {
         "::std::cmp::Ord",
         "std::cmp::Ord",
         "::serde::Serialize",
-        "JsonSchema",
+        "JsonSchema08",
         "::schemars::JsonSchema",
     ] {
         assert!(
@@ -96,11 +109,11 @@ fn from_path_ignores_token_spacing() {
         ":: schemars :: JsonSchema",
         "::schemars::JsonSchema",
         "schemars::JsonSchema",
-        " JsonSchema ",
+        " JsonSchema08 ",
     ] {
         assert_eq!(
             TypespaceTrait::from_path(spelling),
-            Some(TypespaceTrait::JsonSchema),
+            Some(TypespaceTrait::JsonSchema08),
             "{spelling}"
         );
     }

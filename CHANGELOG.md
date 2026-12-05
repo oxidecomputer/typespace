@@ -10,6 +10,15 @@
 * A string length or item count bound past `u32::MAX`, which schemars 0.8
   cannot represent, is omitted from the `JsonSchema` impl rather than
   truncated
+* `TypespaceTrait::JsonSchema` is now `TypespaceTrait::JsonSchema08`, naming
+  schemars 0.8's `JsonSchema` trait, and `GeneratedCrate::Schemars` is now
+  `GeneratedCrate::Schemars08`. This breaks typespace's API: the variants and
+  the `TraitSpec` string (`JsonSchema`, now `JsonSchema08`) change. A derive
+  written as `schemars::JsonSchema` is still recognized, and generated output
+  is unchanged.
+* `TypespaceTraitSet::json_schema` lists the `JsonSchema` traits in a set and
+  `remove_json_schema` removes and returns them. A bare `JsonSchema` is not a
+  foreign derive: it names no schemars version.
 
 ## [0.1.4] - 2026-11-23
 
