@@ -664,11 +664,11 @@ fn test_enum_variant_from() {
     }
 }
 
-// `Default` precedes an enum's per-variant payload conversions. This
+// An enum's per-variant payload conversions precede its `Default`. This
 // enum carries both, so the order guard over tests/output reads a group
 // that ranks the two against each other.
 #[test]
-fn test_enum_default_precedes_variant_from() {
+fn test_enum_variant_from_precedes_default() {
     let settings = Settings::minimal()
         .with_desired_trait(TypespaceTrait::Default)
         .with_required_trait(TypespaceTrait::Debug)
@@ -685,7 +685,7 @@ fn test_enum_default_precedes_variant_from() {
     let ts = builder.finalize(no_cycles).unwrap();
 
     #[check_and_include(
-        "tests/output/test_enum_default_precedes_variant_from.rs",
+        "tests/output/test_enum_variant_from_precedes_default.rs",
         common::codespace(&ts).into_stream()
     )]
     fn inner() {
@@ -3070,48 +3070,14 @@ fn test_copy_desired_renders_and_compiles() {
     }
 }
 
-// The other half of the rule the test above pins: under typify_compat,
-// `Copy` survives only on the form typify itself grants it to. typify
-// extends its derive set with Copy in `output_enum` alone, and only
-// when every variant is payload-free; `output_struct` and
-// `output_newtype` never name it, however Copy-eligible their contents
-// are.
+// A Default-state String skips serialization when empty, as a Vec in the
+// same state does.
 #[test]
-fn test_copy_withheld_under_typify_compat() {
-    let builder = typespace_builder!(Settings::maximal().with_typify_compat(true), {
-        struct Port(u32);
-
-        enum Color {
-            Red,
-            Green,
-        }
-    });
-
-    let ts = builder.finalize(no_cycles).unwrap();
-    let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
-
-    assert!(
-        !common::derives_of(&file, "Port").contains(&"Copy".to_string()),
-        "Port kept Copy under typify_compat, where typify grants it to \
-         no newtype"
-    );
-    assert!(
-        common::derives_of(&file, "Color").contains(&"Copy".to_string()),
-        "Color lost Copy under typify_compat, where typify grants it to \
-         every all-unit-variant enum"
-    );
-}
-
-// TYPIFY COMPAT: typify never skips serialization of a default-state
-// String, so imitation withholds the `is_empty` attribute; a Vec in
-// the same state keeps its skip, which typify also emits.
-#[test]
-fn test_string_default_skip_withheld_under_typify_compat() {
+fn test_string_default_skips_when_empty() {
     let builder = typespace_builder!(
         Settings::minimal()
             .with_required_trait(TypespaceTrait::Serialize)
-            .with_required_trait(TypespaceTrait::Deserialize)
-            .with_typify_compat(true),
+            .with_required_trait(TypespaceTrait::Deserialize),
         {
             struct Package {
                 #[default]
@@ -3125,26 +3091,25 @@ fn test_string_default_skip_withheld_under_typify_compat() {
     let ts = builder.finalize(no_cycles).unwrap();
     let rendered = common::codespace(&ts).into_stream().to_string();
     assert!(
-        !rendered.contains("String::is_empty"),
-        "the String skip leaked under typify_compat"
+        rendered.contains("String::is_empty"),
+        "no String skip in:\n{rendered}"
     );
     assert!(
-        rendered.contains("is_empty"),
-        "the Vec skip was lost with it"
+        rendered.contains("Vec::is_empty"),
+        "no Vec skip in:\n{rendered}"
     );
 }
 
 // Neither a Box nor a serde_json::Value is Copy, whatever it holds, so
-// a desired Copy drops at a type holding either; under typify_compat a
-// desired Display and FromStr are withheld from a JsonValue newtype
-// the same way, while Box still forwards Display. Clone is required
-// directly, as in the String case above, so a surviving derive
-// distinguishes "Copy dropped" from "nothing was granted at all".
+// a desired Copy drops at a type holding either. Box forwards Display
+// but never FromStr; serde_json::Value has both, so a newtype over it
+// gets both impls. Clone is required directly, as in the String case
+// above, so a surviving derive distinguishes "Copy dropped" from
+// "nothing was granted at all".
 #[test]
 fn test_box_and_json_value_drop_desired_traits() {
     let builder = typespace_builder!(
         Settings::minimal()
-            .with_typify_compat(true)
             .with_required_trait(TypespaceTrait::Clone)
             .with_desired_trait(TypespaceTrait::Copy)
             .with_desired_trait(TypespaceTrait::FromStr)
@@ -3171,7 +3136,10 @@ fn test_box_and_json_value_drop_desired_traits() {
         ["Deref", "From<Box>", "Display"]
     );
     assert!(common::impls_of(&file, "Blob").is_empty());
-    assert_eq!(common::impls_of(&file, "Blob2"), ["Deref", "From<Value>"]);
+    assert_eq!(
+        common::impls_of(&file, "Blob2"),
+        ["Deref", "From<Value>", "Display", "FromStr"]
+    );
 }
 
 #[test]
@@ -3671,34 +3639,6 @@ fn test_default_other_struct_shapes() {
     }
 }
 
-/// TYPIFY COMPAT: typify derives `Default` for no newtype, but it writes an
-/// implementation for an attached default value, so compatibility keeps that
-/// impl but still withholds `Default` from a newtype without a value.
-#[test]
-fn newtype_with_an_attached_default_keeps_the_impl_under_typify_compat() {
-    let builder = typespace_builder!(default_settings().with_typify_compat(true), {
-        #[default = 3]
-        struct Count(u32);
-
-        struct Plain(u32);
-    });
-    let ts = builder.finalize(no_cycles).unwrap();
-    let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
-    let rendered = prettyplease::unparse(&file);
-    assert!(
-        rendered.contains("impl ::std::default::Default for Count"),
-        "no Default impl for Count under typify_compat in:\n{rendered}"
-    );
-    assert!(
-        rendered.contains("Count(3_u32)"),
-        "the impl does not construct the attached value in:\n{rendered}"
-    );
-    assert!(
-        !common::implements(&file, "Plain", "Default"),
-        "Plain gained Default under typify_compat in:\n{rendered}"
-    );
-}
-
 /// The impl is withheld when constructing the value would need
 /// something the value's own contents cannot provide.
 ///
@@ -3746,169 +3686,12 @@ fn default_is_withheld_when_the_value_needs_an_unmet_trait() {
     );
 }
 
-/// `Default` on the struct shapes that carry no property states, under
-/// `typify_compat`.
-///
-/// All three shapes answer `Impossible`, matching typify1: no derive and
-/// no impl for any of them.
+/// The five comparison traits, desired on every type. Every type here
+/// is built from fields that support all five, so every type derives
+/// them: an all-unit enum, a newtype over `String`, a newtype over an
+/// integer, and a struct.
 #[test]
-fn test_default_other_struct_shapes_typify_compat() {
-    let builder = typespace_builder!(default_settings().with_typify_compat(true), {
-        struct NewtypeShape(String);
-
-        #[json = "unit"]
-        struct UnitShape;
-
-        struct TupleShape(String, u32);
-    });
-    let ts = builder.finalize(no_cycles).unwrap();
-
-    #[check_and_include(
-        "tests/output/test_default_other_struct_shapes_typify_compat.rs",
-        common::codespace(&ts).into_stream()
-    )]
-    fn inner() {
-        let tuple_shape = import::TupleShape("a".to_string(), 7);
-        assert_eq!(tuple_shape.0, "a");
-        assert_eq!(tuple_shape.1, 7);
-        assert_eq!(format!("{:?}", import::UnitShape), "UnitShape");
-        assert_eq!(
-            import::NewtypeShape::from("x".to_string()),
-            import::NewtypeShape("x".to_string())
-        );
-    }
-}
-
-/// The five comparison traits, desired on every type the way typify
-/// asks for them, but withheld at render by `typify_compat` outside its
-/// two exceptions.
-///
-/// `AllUnit` (every variant a unit variant) and `StringWrapper` (a
-/// newtype over `String`) keep `Eq`, `PartialEq`, `Ord`, `PartialOrd`,
-/// and `Hash` in their derive lists. `Ordinary` (a struct) and
-/// `IntWrapper` (a newtype over something other than `String`) resolve
-/// the same five traits--every field involved supports all of
-/// them--but typify never derives them there, so typify_compat trims
-/// them from the rendered list.
-#[test]
-fn test_comparison_derives_typify_compat_on() {
-    let settings = Settings::minimal()
-        .with_typify_compat(true)
-        .with_desired_trait(TypespaceTrait::Eq)
-        .with_desired_trait(TypespaceTrait::PartialEq)
-        .with_desired_trait(TypespaceTrait::Ord)
-        .with_desired_trait(TypespaceTrait::PartialOrd)
-        .with_desired_trait(TypespaceTrait::Hash);
-
-    let builder = typespace_builder!(settings, {
-        enum AllUnit {
-            First,
-            Second,
-        }
-
-        struct StringWrapper(String);
-
-        struct IntWrapper(u32);
-
-        struct Ordinary {
-            value: u32,
-        }
-    });
-    let ts = builder.finalize(no_cycles).unwrap();
-    let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
-
-    let comparison_traits = ["Eq", "PartialEq", "Ord", "PartialOrd", "Hash"];
-    for name in ["AllUnit", "StringWrapper"] {
-        let derives = common::derives_of(&file, name);
-        for trait_name in comparison_traits {
-            assert!(
-                derives.iter().any(|d| d == trait_name),
-                "{name} should keep {trait_name}: {derives:?}"
-            );
-        }
-    }
-    for name in ["Ordinary", "IntWrapper"] {
-        let derives = common::derives_of(&file, name);
-        for trait_name in comparison_traits {
-            assert!(
-                !derives.iter().any(|d| d == trait_name),
-                "{name} should not derive {trait_name}: {derives:?}"
-            );
-        }
-    }
-}
-
-/// A comparison trait the consumer requires by name is written on every
-/// type under `typify_compat`: the withholding covers only what typify
-/// derived on its own, and typify always wrote a consumer's derive.
-#[test]
-fn test_required_comparison_trait_survives_typify_compat() {
-    let settings = Settings::minimal()
-        .with_typify_compat(true)
-        .with_required_trait(TypespaceTrait::PartialEq)
-        .with_desired_trait(TypespaceTrait::Eq)
-        .with_desired_trait(TypespaceTrait::Hash);
-
-    let builder = typespace_builder!(settings, {
-        struct Ordinary {
-            value: u32,
-        }
-
-        struct IntWrapper(u32);
-    });
-    let ts = builder.finalize(no_cycles).unwrap();
-    let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
-
-    for name in ["Ordinary", "IntWrapper"] {
-        let derives = common::derives_of(&file, name);
-        assert!(
-            derives.iter().any(|d| d == "PartialEq"),
-            "{name} should keep the required PartialEq: {derives:?}"
-        );
-        for trait_name in ["Eq", "Hash"] {
-            assert!(
-                !derives.iter().any(|d| d == trait_name),
-                "{name} should still not derive the merely desired {trait_name}: {derives:?}"
-            );
-        }
-    }
-}
-
-/// A per-type derive naming a trait typespace models brings the
-/// supertraits it needs: `Eq` on one type keeps `PartialEq` out of the
-/// withholding for that type alone.
-#[test]
-fn test_per_type_eq_derive_keeps_partial_eq_under_typify_compat() {
-    let settings = Settings::minimal()
-        .with_typify_compat(true)
-        .with_desired_trait(TypespaceTrait::Eq)
-        .with_desired_trait(TypespaceTrait::PartialEq);
-
-    let builder = typespace_builder!(settings, {
-        #[derive = ["Eq"]]
-        struct Keyed {
-            value: u32,
-        }
-
-        struct Plain {
-            value: u32,
-        }
-    });
-    let ts = builder.finalize(no_cycles).unwrap();
-    let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
-
-    let keyed = common::derives_of(&file, "Keyed");
-    assert!(keyed.iter().any(|d| d == "Eq"), "{keyed:?}");
-    assert!(keyed.iter().any(|d| d == "PartialEq"), "{keyed:?}");
-    let plain = common::derives_of(&file, "Plain");
-    assert!(!plain.iter().any(|d| d == "PartialEq"), "{plain:?}");
-}
-
-/// The same graph as [`test_comparison_derives_typify_compat_on`], with
-/// `typify_compat` off: nothing narrows the derive list, so every type
-/// keeps all five comparison traits.
-#[test]
-fn test_comparison_derives_typify_compat_off() {
+fn test_comparison_derives_on_every_type() {
     let settings = Settings::minimal()
         .with_desired_trait(TypespaceTrait::Eq)
         .with_desired_trait(TypespaceTrait::PartialEq)
@@ -6261,10 +6044,8 @@ fn test_newtype_from_str_forwards_to_a_non_string_inner() {
     }
 }
 
-// TYPIFY COMPAT: an unconstrained newtype directly over `String` takes
-// the value verbatim, so its `FromStr` cannot fail and typify 1 writes
-// no `TryFrom` impls beside it. The pinned form is `StringVersion` in
-// typify 1's `various-enums.rs`.
+// An unconstrained newtype directly over `String` takes the value
+// verbatim, so its `FromStr` cannot fail and it gets no `TryFrom` impls.
 #[test]
 fn test_newtype_from_str_wraps_a_string_inner() {
     let builder = typespace_builder!(
@@ -6356,10 +6137,8 @@ fn untagged_enum_with_irrefutable_payload_loses_from_str() {
     );
 }
 
-// The same enum with the variants swapped. The answer does not depend on
-// where the irrefutable payload sits in the variant list: typify 1 uses
-// `.any()`, and its `IntOrStr` in `multiple-instance-types.rs` has the
-// `String` variant last and still gets `Display` with no `FromStr`.
+// The same enum with the variants swapped. The result does not depend on
+// where the irrefutable payload sits in the variant list.
 #[test]
 fn untagged_enum_with_irrefutable_payload_last_loses_from_str() {
     let builder = typespace_builder!(
@@ -6392,8 +6171,7 @@ fn untagged_enum_with_irrefutable_payload_last_loses_from_str() {
 // says nothing about which strings it accepts, and a newtype whose only
 // pattern is `".*"` has a validation step between the `&str` and the
 // constructed value even though the pattern accepts every string.
-// Neither payload is irrefutable, so the enum keeps both traits. This is
-// typify 1's `IdOrName` / `IdOrYolo`.
+// Neither payload is irrefutable, so the enum keeps both traits.
 #[test]
 fn untagged_enum_with_pattern_constrained_payload_keeps_from_str() {
     let builder = typespace_builder!(
@@ -6432,7 +6210,6 @@ fn untagged_enum_with_pattern_constrained_payload_keeps_from_str() {
 // untagged enum over two separate `String` newtypes is in exactly the
 // same position as one with a bare `String` payload: the first arm
 // always wins. The newtypes keep their own `FromStr`; the enum does not.
-// This is typify 1's `ReferencesObjectValue`.
 #[test]
 fn untagged_enum_over_string_newtypes_loses_from_str() {
     let builder = typespace_builder!(
@@ -7316,68 +7093,6 @@ fn test_enum_derive_default() {
 
     #[check_and_include(
         "tests/output/test_enum_derive_default.rs",
-        common::codespace(&ts).into_stream()
-    )]
-    fn inner() {
-        use import::*;
-
-        let instance = EnumExternal::default();
-        assert!(matches!(instance, EnumExternal::Foo));
-
-        let instance = EnumInternal::default();
-        assert!(matches!(instance, EnumInternal::Foo));
-
-        let instance = EnumAdjacent::default();
-        assert!(matches!(instance, EnumAdjacent::Foo));
-
-        let instance = EnumUntagged::default();
-        assert!(matches!(instance, EnumUntagged::Foo));
-    }
-}
-
-#[test]
-fn test_enum_generate_default_for_typify() {
-    let settings = Settings::minimal()
-        .with_desired_trait(TypespaceTrait::Default)
-        .with_typify_compat(true);
-    let builder = typespace_builder!(settings,
-        {
-            #[default = "Foo"]
-            enum EnumExternal {
-                Foo,
-                Bar(String),
-                Baz,
-            }
-
-            #[tag = "tag"]
-            #[default = { tag: "Foo" }]
-            enum EnumInternal {
-                Foo,
-                Bar(String),
-                Baz,
-            }
-
-            #[tag = "tag", content = "content"]
-            #[default = { tag: "Foo" }]
-            enum EnumAdjacent {
-                Foo,
-                Bar(String),
-                Baz,
-            }
-
-            #[untagged]
-            #[default = null]
-            enum EnumUntagged {
-                Foo,
-                Bar(String),
-                Baz,
-            }
-        }
-    );
-    let ts = builder.finalize(no_cycles).unwrap();
-
-    #[check_and_include(
-        "tests/output/test_enum_generate_default_for_typify.rs",
         common::codespace(&ts).into_stream()
     )]
     fn inner() {

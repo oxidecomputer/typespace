@@ -1754,30 +1754,10 @@ impl<'a, Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TypespaceRendere
 
     /// Render the derive attribute given the computed traits for a type and
     /// the extra derives from settings.
-    ///
-    /// `comparison_exempt` marks a type as one of the two forms whose
-    /// derive list keeps `Copy`, `Eq`, `PartialEq`, `Ord`, `PartialOrd`,
-    /// and `Hash` under `typify_compat`: an enum whose variants are all
-    /// unit variants, or a newtype wrapping a `String`. Under that
-    /// setting, every other type has those six traits trimmed from the
-    /// rendered list here, even where trait resolution granted them
-    /// because some container depends on this type having them (a map
-    /// key needs `Eq`/`Hash`, or `Ord`, for the container itself to
-    /// derive them). The trim happens only here, at render, so that
-    /// dependency keeps flowing through trait resolution undisturbed;
-    /// this function does not add back a manual implementation to cover
-    /// what it withholds, matching typify, which never wrote one for
-    /// these six traits outside its two exceptions.
-    ///
-    /// `Copy` reaches only the first of those two forms in practice: a
-    /// newtype wrapping a `String` never carries `Copy` into rendering,
-    /// since a `String` is not `Copy` and trait resolution drops it
-    /// long before this point.
     pub(crate) fn render_derives(
         &self,
         traits: &TypespaceTraitSet,
         extra_derives: &[String],
-        comparison_exempt: bool,
         out: &mut Outputspace,
     ) -> Option<TokenStream> {
         // Verify that traits that require manual implementation aren't
@@ -1796,63 +1776,12 @@ impl<'a, Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TypespaceRendere
                 }
             });
 
-        // TYPIFY COMPAT
-        // typify derives these six on its own only for an all-unit
-        // enum or a string newtype; everywhere else it never derives
-        // or implements them, even where a container elsewhere depends
-        // on the type having them. typify_compat matches that outside
-        // of the two exempted forms, without touching what trait
-        // resolution computed. A trait the consumer required by name
-        // is not typify's own choice, and typify always wrote a
-        // consumer's derive on every type, so those stay.
-        //
-        // Copy's rule is narrower: typify grants it to the all-unit
-        // enum alone, never to a string newtype. The shared exemption
-        // is still right for it, because a string newtype wraps a
-        // String and `provides` withholds Copy from String, so trait
-        // resolution has already dropped it before rendering sees the
-        // type.
-        const WITHHELD_TRAITS: [TypespaceTrait; 6] = [
-            TypespaceTrait::Copy,
-            TypespaceTrait::Eq,
-            TypespaceTrait::PartialEq,
-            TypespaceTrait::Ord,
-            TypespaceTrait::PartialOrd,
-            TypespaceTrait::Hash,
-        ];
-        // typify collects every derive, its own and the caller's alike,
-        // into one `BTreeSet<&str>`, so the attribute it writes is sorted
-        // by rendered path and carries each derive once. Keying a
-        // `BTreeMap` on the rendered path does the same here: the trait
-        // derives and the extra derives sort together rather than the
-        // extras trailing the rest, and a path named both ways appears
-        // once.
-        // What the consumer asked for by name: the crate-wide required
-        // set, and any per-type derive naming a trait typespace models,
-        // with the supertraits each implies, since `Eq` derives only
-        // over `PartialEq`.
-        let asked = trait_resolution::expand_supertraits(
-            self.settings
-                .required_traits
-                .iter()
-                .copied()
-                .chain(
-                    extra_derives
-                        .iter()
-                        .filter_map(|d| TypespaceTrait::from_path(d)),
-                )
-                .collect(),
-        );
+        // Sort derives by the rendered path.
         let mut derives = BTreeMap::new();
         let mut add = |tokens: TokenStream| {
             derives.insert(tokens.to_string(), tokens);
         };
-        for tt in traits.iter().filter(|tt| {
-            comparison_exempt
-                || !self.settings.typify_compat
-                || !WITHHELD_TRAITS.contains(*tt)
-                || asked.contains(tt)
-        }) {
+        for tt in traits.iter() {
             add(tt.render(out));
         }
         // TODO 8/20/2026

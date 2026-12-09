@@ -552,11 +552,7 @@ const CONTAINER_UNSUPPORTED: &[TypespaceTrait] =
 /// This is the leaf slice of [`provides`], shared with
 /// [`view::Type::has_impl`](crate::view::Type::has_impl) so the two
 /// answer from one table.
-pub(crate) fn leaf_provides<Id>(
-    ty: &Type<Id>,
-    trait_name: TypespaceTrait,
-    settings: &Settings,
-) -> Option<bool> {
+pub(crate) fn leaf_provides<Id>(ty: &Type<Id>, trait_name: TypespaceTrait) -> Option<bool> {
     match ty {
         // NonZero* integers have no Default
         Type::Integer(itype) if itype.starts_with(STD_NUM_NONZERO_PREFIX) => {
@@ -598,14 +594,8 @@ pub(crate) fn leaf_provides<Id>(
         // JsonValue implements everything except for Ord,
         // PartialOrd, and Copy: it owns a String and a Vec.
         Type::JsonValue => Some(!matches!(
-            (trait_name, settings.typify_compat),
-            // Never Ord, PartialOrd, or Copy.
-            (
-                TypespaceTrait::Ord | TypespaceTrait::PartialOrd | TypespaceTrait::Copy,
-                _
-            ) |
-            // Not FromStr or Display when under typify compat.
-            (TypespaceTrait::FromStr | TypespaceTrait::Display, true)
+            trait_name,
+            TypespaceTrait::Ord | TypespaceTrait::PartialOrd | TypespaceTrait::Copy
         )),
 
         _ => None,
@@ -772,8 +762,6 @@ where
                 // manual rendering: a struct's fields have no implied
                 // textual order or separator.
                 TypespaceTrait::Display | TypespaceTrait::FromStr => cannot_implement(),
-                // TYPIFY COMPAT
-                TypespaceTrait::Default if settings.typify_compat => cannot_implement(),
                 TypespaceTrait::Default => {
                     if common.default.is_some() {
                         Feasibility::IfSomeChildren(Vec::new())
@@ -836,8 +824,6 @@ where
             // Same reasoning as Struct: there is no field to render
             // and no textual form to parse.
             TypespaceTrait::Display | TypespaceTrait::FromStr => cannot_implement(),
-            // TYPIFY COMPAT
-            TypespaceTrait::Default if settings.typify_compat => cannot_implement(),
             // No fields means no obligations either way.
             _ => Feasibility::IfAllChildren,
         },
@@ -870,11 +856,6 @@ where
                 }
                 _ => Feasibility::IfAllChildren,
             },
-            // TYPIFY COMPAT: typify doesn't derive a default for newtypes, but
-            // it does write one from a schema's `default` value.
-            TypespaceTrait::Default if settings.typify_compat && common.default.is_none() => {
-                cannot_implement()
-            }
             TypespaceTrait::Default if common.default.is_some() => Feasibility::IfSomeChildren(
                 default_checks
                     .whole_type
@@ -1601,9 +1582,7 @@ fn unnamed_split<Id>(
         Type::Vec(_) => container_split(&settings.vec_type, traits),
         Type::Set(_) => container_split(&settings.set_type, traits),
         Type::Map(..) => container_split(&settings.map_type, traits),
-        _ => provision_split(traits, |trait_name| {
-            unnamed_provision(ty, trait_name, settings)
-        }),
+        _ => provision_split(traits, |trait_name| unnamed_provision(ty, trait_name)),
     }
 }
 
@@ -1694,11 +1673,7 @@ fn unnamed_children<Id: Clone>(ty: &Type<Id>) -> Vec<(Relation, Id)> {
 /// impls answer instead), or `Vec`, `Set`, and `Map` (whose
 /// [`ContainerType`] declaration is consulted directly at their call
 /// sites).
-fn unnamed_provision<Id>(
-    ty: &Type<Id>,
-    trait_name: TypespaceTrait,
-    settings: &Settings,
-) -> TraitProvision {
+fn unnamed_provision<Id>(ty: &Type<Id>, trait_name: TypespaceTrait) -> TraitProvision {
     match ty {
         // Option<T> implements everything we care about--except
         // for Display and FromStr--as long as T implements them.
@@ -1732,7 +1707,7 @@ fn unnamed_provision<Id>(
         | Type::Unit
         | Type::Never
         | Type::Float(_)
-        | Type::JsonValue => match leaf_provides(ty, trait_name, settings) {
+        | Type::JsonValue => match leaf_provides(ty, trait_name) {
             Some(true) => TraitProvision::Always,
             Some(false) => TraitProvision::Never,
             None => unreachable!("every arm above is a leaf the table answers"),
@@ -1801,25 +1776,17 @@ pub(crate) fn unnamed_provides<Id>(
         // `unnamed_provision` table, the same one required resolution
         // consults.
         Type::Option(inner_id) => {
-            provision_applies(unnamed_provision(ty, trait_name, settings), || {
-                child_has(inner_id)
-            })
+            provision_applies(unnamed_provision(ty, trait_name), || child_has(inner_id))
         }
         Type::Box(inner_id) => {
-            provision_applies(unnamed_provision(ty, trait_name, settings), || {
-                child_has(inner_id)
-            })
+            provision_applies(unnamed_provision(ty, trait_name), || child_has(inner_id))
         }
         Type::Array(item_id, _) => {
-            provision_applies(unnamed_provision(ty, trait_name, settings), || {
-                child_has(item_id)
-            })
+            provision_applies(unnamed_provision(ty, trait_name), || child_has(item_id))
         }
-        Type::Tuple(field_ids) => {
-            provision_applies(unnamed_provision(ty, trait_name, settings), || {
-                field_ids.iter().all(child_has)
-            })
-        }
+        Type::Tuple(field_ids) => provision_applies(unnamed_provision(ty, trait_name), || {
+            field_ids.iter().all(child_has)
+        }),
 
         // Child-free built-ins answer from the shared leaf table.
         Type::Integer(_)
@@ -1828,8 +1795,9 @@ pub(crate) fn unnamed_provides<Id>(
         | Type::Unit
         | Type::Never
         | Type::Float(_)
-        | Type::JsonValue => leaf_provides(ty, trait_name, settings)
-            .expect("every arm above is a leaf the table answers"),
+        | Type::JsonValue => {
+            leaf_provides(ty, trait_name).expect("every arm above is a leaf the table answers")
+        }
     }
 }
 
@@ -4707,7 +4675,7 @@ mod tests {
     /// the `&str` and the constructed value, so a constrained newtype
     /// is refutable even where the constraint accepts every string:
     /// `Patterned` admits everything `Plain` does and is still
-    /// refutable. This is typify 1's `IdOrYoloYolo`.
+    /// refutable.
     #[test]
     fn irrefutable_stops_at_every_constraint_kind() {
         let mut builder = TypespaceBuilder::new(Settings::minimal());

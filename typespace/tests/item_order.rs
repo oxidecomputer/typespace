@@ -89,47 +89,7 @@ impl Slot {
 // else, and the failures then enumerate every site that has to move.
 // ---------------------------------------------------------------------
 
-/// The order typify 1 emits, which typespace adopts for the integration.
-///
-/// `Serialize` sits immediately ahead of `Deserialize`: the two are
-/// rendered together for unit and tuple structs, always in that order.
-const ORDER: &[Slot] = &[
-    // The declaration itself.
-    Slot::Declaration,
-    // Newtype conversions, out of Self and then into Self.
-    Slot::Deref,
-    Slot::FromSelfIntoOther,
-    Slot::FromOtherIntoSelf,
-    // The string surface.
-    Slot::Display,
-    Slot::FromStr,
-    Slot::TryFromStrRef,
-    Slot::TryFromString,
-    // The constrained-newtype constructor.
-    Slot::TryFromInner,
-    Slot::Default,
-    // Enum per-variant payload conversions.
-    Slot::VariantFrom,
-    // The `pub fn builder()` accessor.
-    Slot::Inherent,
-    Slot::Serialize,
-    Slot::Deserialize,
-    Slot::JsonSchema,
-];
-
-/// The order inside a `builder` module, which is its own arrangement.
-///
-/// typify emits the builder struct, its `Default`, its setters, and then
-/// the two conversions between builder and built type.
-const BUILDER_ORDER: &[Slot] = &[
-    Slot::Declaration,
-    Slot::Default,
-    Slot::Inherent,
-    Slot::TryFromSelfIntoOther,
-    Slot::FromOtherIntoSelf,
-];
-
-/// The order to adopt once the typify integration lands.
+/// The order every type's items are rendered in.
 ///
 /// It reads as four groups: the definition, then the type-specific
 /// conversions (a struct's builder accessor, a newtype's `Deref` and its
@@ -145,8 +105,7 @@ const BUILDER_ORDER: &[Slot] = &[
 /// The definition group also fixes an attribute order ahead of the
 /// declaration: doc comment, custom attributes, `derive`, `serde`. That
 /// is attribute order rather than item order, so no slot ranks it.
-#[allow(dead_code)]
-const INTENDED_ORDER: &[Slot] = &[
+const ORDER: &[Slot] = &[
     // A: the definition.
     Slot::Declaration,
     // B: type-specific conversions.
@@ -166,6 +125,18 @@ const INTENDED_ORDER: &[Slot] = &[
     Slot::Serialize,
     Slot::Deserialize,
     Slot::JsonSchema,
+];
+
+/// The order inside a `builder` module, which is its own arrangement.
+///
+/// typify emits the builder struct, its `Default`, its setters, and then
+/// the two conversions between builder and built type.
+const BUILDER_ORDER: &[Slot] = &[
+    Slot::Declaration,
+    Slot::Default,
+    Slot::Inherent,
+    Slot::TryFromSelfIntoOther,
+    Slot::FromOtherIntoSelf,
 ];
 
 /// Modules whose contents are a hand-authored literal, order and all.

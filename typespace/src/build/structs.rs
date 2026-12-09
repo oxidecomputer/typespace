@@ -491,9 +491,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Struct<Id> {
             }
         });
 
-        // An ordinary struct is neither of typify's comparison-derive
-        // exceptions, so it is never exempt.
-        let derive_attr = typespace.render_derives(&traits, extra_derives, false, out);
+        let derive_attr = typespace.render_derives(&traits, extra_derives, out);
         let attrs = typespace.render_attrs(extra_attrs);
 
         let mut serde = serde_derives.item_attrs(out);
@@ -513,9 +511,9 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Struct<Id> {
                 #( #rendered_properties, )*
             }
 
-            #default_impl
-
             #builder_impl
+
+            #default_impl
         }
     }
 
@@ -926,9 +924,7 @@ impl UnitStruct {
             }
         });
 
-        // A unit struct is neither of typify's comparison-derive
-        // exceptions, so it is never exempt.
-        let derive_attr = typespace.render_derives(&traits, extra_derives, false, out);
+        let derive_attr = typespace.render_derives(&traits, extra_derives, out);
         let attrs = typespace.render_attrs(extra_attrs);
         let serde_attr = SerdeDerives::new(&traits).item_attrs(out);
 
@@ -1338,9 +1334,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
             TokenStream::new()
         };
 
-        // A tuple struct is neither of typify's comparison-derive
-        // exceptions, so it is never exempt.
-        let derive_attr = typespace.render_derives(&traits, extra_derives, false, out);
+        let derive_attr = typespace.render_derives(&traits, extra_derives, out);
         let attrs = typespace.render_attrs(extra_attrs);
 
         let rest_ident_iter = rest_ident.into_iter();
@@ -2461,15 +2455,9 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
 
         let inner_ident = typespace.render_ident(inner, out);
 
-        // A newtype wrapping `String` directly is typify's other
-        // comparison-derive exception.
-        // TYPIFY COMPAT: read by render_derives' exemption and by the
-        // unconstrained newtype's FromStr just below.
-        let wraps_string = matches!(typespace.types.get(inner), Some(Type::String));
-
         let vis = matches!(constraints, NewtypeConstraints::None).then(|| quote! { pub });
 
-        let constraint_impl = self.render_constraint_impl(typespace, out, &mut traits);
+        let (constructors, impls) = self.render_constraint_impl(typespace, out, &mut traits);
 
         let default_impl = traits.contains(&TypespaceTrait::Default).then(|| {
             if let Some(JsonValue(default_value)) = default {
@@ -2487,7 +2475,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
             }
         });
 
-        let derive_attr = typespace.render_derives(&traits, extra_derives, wraps_string, out);
+        let derive_attr = typespace.render_derives(&traits, extra_derives, out);
         let attrs = typespace.render_attrs(extra_attrs);
 
         // A newtype struct is its inner value on the wire.
@@ -2517,17 +2505,22 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 }
             }
 
-            #constraint_impl
+            #constructors
+
             #default_impl
+            #impls
         }
     }
 
+    /// The constructors a newtype's constraints call for (`From` or
+    /// `TryFrom` impls), and the hand-written trait impls that follow
+    /// `Default` in the item order.
     fn render_constraint_impl(
         &self,
         typespace: &TypespaceRenderer<'_, Id>,
         out: &mut Outputspace,
         traits: &mut crate::TypespaceTraitSet,
-    ) -> TokenStream
+    ) -> (TokenStream, TokenStream)
     where
         Id: Clone + Ord + std::fmt::Debug + std::fmt::Display,
     {
@@ -2565,11 +2558,11 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 // An unconstrained newtype parses and prints according to its
                 // inner value.
                 let from_str_impl = traits.remove(TypespaceTrait::FromStr).then(|| {
-                    // TYPIFY COMPAT: a newtype directly over `String` takes
-                    // the value verbatim, so its FromStr cannot fail and it
-                    // gets no TryFrom impls. Every other inner type parses, so
-                    // FromStr forwards to the inner type's and the two TryFrom
-                    // impls forward to that.
+                    // A newtype directly over `String` takes the value
+                    // verbatim, so its FromStr cannot fail and it gets no
+                    // TryFrom impls. Every other inner type parses, so FromStr
+                    // forwards to the inner type's and the two TryFrom impls
+                    // forward to that.
                     let wraps_string = matches!(typespace.types.get(inner), Some(Type::String));
                     if wraps_string {
                         quote! {
@@ -2602,16 +2595,18 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     }
                 });
 
-                quote! {
+                let constructors = quote! {
                     impl ::std::convert::From<#inner_ident> for #name_ident {
                         fn from(value: #inner_ident) -> Self {
                             Self(value)
                         }
                     }
-
+                };
+                let impls = quote! {
                     #display_impl
                     #from_str_impl
-                }
+                };
+                (constructors, impls)
             }
 
             NewtypeConstraints::AllowList(values) | NewtypeConstraints::DenyList(values) => {
@@ -2687,19 +2682,15 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     }
                 });
 
-                // TYPIFY COMPAT: typify 1 writes no Display for an allow or
-                // deny list newtype.
-                let display_impl = (traits.remove(TypespaceTrait::Display)
-                    && !typespace.settings.typify_compat)
-                    .then(|| {
-                        quote! {
-                            impl ::std::fmt::Display for #name_ident {
-                                fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-                                    self.0.fmt(f)
-                                }
+                let display_impl = traits.remove(TypespaceTrait::Display).then(|| {
+                    quote! {
+                        impl ::std::fmt::Display for #name_ident {
+                            fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+                                self.0.fmt(f)
                             }
                         }
-                    });
+                    }
+                });
 
                 let not =
                     matches!(constraints, NewtypeConstraints::AllowList(_)).then(|| quote! { ! });
@@ -2708,10 +2699,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 // TODO if the sub_type is a string we could probably impl
                 // TryFrom<&str>.
 
-                quote! {
-                        #display_impl
-                        #from_str_impl
-
+                let constructors = quote! {
                         // This is effectively the constructor for this type.
                         impl ::std::convert::TryFrom<#inner_ident> for #name_ident {
                             type Error = self::error::ConversionError;
@@ -2729,11 +2717,14 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                                 }
                             }
                         }
-
-                        #deserialize_impl
-                        #json_schema_impl
-
-                }
+                };
+                let impls = quote! {
+                    #display_impl
+                    #from_str_impl
+                    #deserialize_impl
+                    #json_schema_impl
+                };
+                (constructors, impls)
             }
 
             NewtypeConstraints::String { min, max, patterns } => {
@@ -2806,11 +2797,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     },
                 };
 
-                // TYPIFY COMPAT: typify 1 writes no Display for a
-                // constrained string newtype.
-                let display_impl = (traits.remove(TypespaceTrait::Display)
-                && !typespace.settings.typify_compat)
-                .then(|| {
+                let display_impl = traits.remove(TypespaceTrait::Display).then(|| {
                     quote! {
                         impl ::std::fmt::Display for #name_ident {
                             fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -2855,7 +2842,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     })
                     .collect::<Vec<_>>();
 
-                // TYPIFY 1 COMPAT: pull out a lone pat
+                // Special case a singleton for simplified generated code.
                 let pat = match &pat[..] {
                     [] => TokenStream::new(),
                     [solo] => solo.clone(),
@@ -2868,10 +2855,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     },
                 };
 
-                quote! {
-                    #display_impl
-                    #from_str_impl
-
+                let constructors = quote! {
                     impl ::std::convert::TryFrom<&str> for #name_ident {
                         type Error = self::error::ConversionError;
 
@@ -2893,10 +2877,14 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                             ::std::convert::TryFrom::try_from(value.as_str())
                         }
                     }
-
+                };
+                let impls = quote! {
+                    #display_impl
+                    #from_str_impl
                     #deserialize_impl
                     #json_schema_impl
-                }
+                };
+                (constructors, impls)
             }
             NewtypeConstraints::Array { min, max } => {
                 typespace.add_error_mod(out);
@@ -3003,10 +2991,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     .render(json_schemas, out)
                 });
 
-                quote! {
-                    #display_impl
-                    #from_str_impl
-
+                let constructors = quote! {
                     // This is effectively the constructor for this type.
                     impl ::std::convert::TryFrom<#inner_ident> for #name_ident {
                         type Error = self::error::ConversionError;
@@ -3020,10 +3005,14 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                             Ok(Self(value))
                         }
                     }
-
+                };
+                let impls = quote! {
+                    #display_impl
+                    #from_str_impl
                     #deserialize_impl
                     #json_schema_impl
-                }
+                };
+                (constructors, impls)
             }
 
             NewtypeConstraints::Integer { .. } | NewtypeConstraints::Float { .. } => {
@@ -3116,10 +3105,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     .render(json_schemas, out)
                 });
 
-                quote! {
-                    #display_impl
-                    #from_str_impl
-
+                let constructors = quote! {
                     // This is effectively the constructor for this type.
                     impl ::std::convert::TryFrom<#inner_ident> for #name_ident {
                         type Error = self::error::ConversionError;
@@ -3132,10 +3118,14 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                             Ok(Self(value))
                         }
                     }
-
+                };
+                let impls = quote! {
+                    #display_impl
+                    #from_str_impl
                     #deserialize_impl
                     #json_schema_impl
-                }
+                };
+                (constructors, impls)
             }
 
             // The fallback constraint. This is used for schemas that can't be
@@ -3232,10 +3222,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
 
                 let jsonschema = out.crate_path(GeneratedCrate::Jsonschema);
                 let serde_json = out.crate_path(GeneratedCrate::SerdeJson);
-                quote! {
-                    #display_impl
-                    #from_str_impl
-
+                let constructors = quote! {
                     // This is effectively the constructor for this type.
                     impl ::std::convert::TryFrom<#inner_ident> for #name_ident {
                         type Error = self::error::ConversionError;
@@ -3252,10 +3239,14 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                             Ok(Self(value))
                         }
                     }
-
+                };
+                let impls = quote! {
+                    #display_impl
+                    #from_str_impl
                     #deserialize_impl
                     #json_schema_impl
-                }
+                };
+                (constructors, impls)
             }
         }
     }

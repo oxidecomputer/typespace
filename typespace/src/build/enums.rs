@@ -257,10 +257,10 @@ impl<Id> Enum<Id> {
     ///
     /// This is broader than [`Enum::all_tagged_unit_variants`], which
     /// excludes an empty or untagged enum--exclusions that serve the
-    /// bespoke `Display` and `FromStr` impls. typify's
-    /// comparison-derive exception and its by-value parameter rule both
-    /// check only that every variant is a unit variant, which an empty
-    /// variant list satisfies vacuously, so both read this predicate.
+    /// bespoke `Display` and `FromStr` impls. The by-value parameter
+    /// rule checks only that every variant is a unit variant, which an
+    /// empty variant list satisfies vacuously, so it reads this
+    /// predicate.
     pub(crate) fn every_variant_is_unit(&self) -> bool {
         self.variants
             .iter()
@@ -367,12 +367,6 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Enum<Id> {
             (false, false) => EnumSpecialImpls::default(),
         };
 
-        // TYPIFY COMPAT: read by render_derives' exemption. The
-        // predicate is broader than all_unit_variants, which excludes
-        // an empty or untagged enum--exclusions that serve the
-        // Display/FromStr impls above, not the derive list.
-        let every_variant_is_unit = self.every_variant_is_unit();
-
         let serde_derives = SerdeDerives::new(&derived_traits);
         let mut serde = serde_derives.item_attrs(out);
         serde.extend(match tag_type {
@@ -470,8 +464,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Enum<Id> {
             serde.push(quote! { deny_unknown_fields });
         }
 
-        let derive_attr =
-            typespace.render_derives(&derived_traits, extra_derives, every_variant_is_unit, out);
+        let derive_attr = typespace.render_derives(&derived_traits, extra_derives, out);
         let attrs = typespace.render_attrs(extra_attrs);
 
         let EnumSpecialImpls {
@@ -490,13 +483,13 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Enum<Id> {
                 #( #rendered_variants, )*
             }
 
-            #display_impl
-            #from_str_impl
+            #( #variant_from )*
+
             #try_from_impl
 
             #default_impl
-
-            #( #variant_from )*
+            #display_impl
+            #from_str_impl
         }
     }
 

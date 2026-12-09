@@ -58,14 +58,6 @@ pub enum ReferenceOrLiteral {
     Reference(Reference),
     Literal(Literal),
 }
-impl ::std::fmt::Display for ReferenceOrLiteral {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-        match self {
-            Self::Reference(x) => x.fmt(f),
-            Self::Literal(x) => x.fmt(f),
-        }
-    }
-}
 impl ::std::convert::From<Reference> for ReferenceOrLiteral {
     fn from(value: Reference) -> Self {
         Self::Reference(value)
@@ -74,5 +66,13 @@ impl ::std::convert::From<Reference> for ReferenceOrLiteral {
 impl ::std::convert::From<Literal> for ReferenceOrLiteral {
     fn from(value: Literal) -> Self {
         Self::Literal(value)
+    }
+}
+impl ::std::fmt::Display for ReferenceOrLiteral {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match self {
+            Self::Reference(x) => x.fmt(f),
+            Self::Literal(x) => x.fmt(f),
+        }
     }
 }

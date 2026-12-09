@@ -12,14 +12,6 @@ impl ::std::convert::From<AnchoredUrl> for ::url::Url {
         value.0
     }
 }
-impl ::std::str::FromStr for AnchoredUrl {
-    type Err = self::error::ConversionError;
-    fn from_str(
-        value: &str,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        ::std::convert::TryFrom::try_from(value)
-    }
-}
 impl ::std::convert::TryFrom<&str> for AnchoredUrl {
     type Error = self::error::ConversionError;
     fn try_from(
@@ -42,6 +34,14 @@ impl ::std::convert::TryFrom<::std::string::String> for AnchoredUrl {
         value: ::std::string::String,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl ::std::str::FromStr for AnchoredUrl {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
     }
 }
 impl<'de> ::serde::Deserialize<'de> for AnchoredUrl {

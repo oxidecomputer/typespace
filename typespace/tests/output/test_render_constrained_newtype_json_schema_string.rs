@@ -22,21 +22,6 @@ impl ::std::convert::From<Terse> for ::std::string::String {
         value.0
     }
 }
-impl ::std::fmt::Display for Terse {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-        self.0.fmt(f)
-    }
-}
-impl ::std::str::FromStr for Terse {
-    type Err = self::error::ConversionError;
-    fn from_str(
-        value: &str,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        let value = <::std::string::String as ::std::str::FromStr>::from_str(value)
-            .map_err(|_| "could not be parsed as the inner type")?;
-        ::std::convert::TryFrom::try_from(value)
-    }
-}
 impl ::std::convert::TryFrom<::std::string::String> for Terse {
     type Error = self::error::ConversionError;
     fn try_from(
@@ -50,6 +35,21 @@ impl ::std::convert::TryFrom<::std::string::String> for Terse {
         let json = ::serde_json::to_value(&value).map_err(|e| e.to_string())?;
         Schema::validate(&json).map_err(|e| e.to_string())?;
         Ok(Self(value))
+    }
+}
+impl ::std::fmt::Display for Terse {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for Terse {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        let value = <::std::string::String as ::std::str::FromStr>::from_str(value)
+            .map_err(|_| "could not be parsed as the inner type")?;
+        ::std::convert::TryFrom::try_from(value)
     }
 }
 impl<'de> ::serde::Deserialize<'de> for Terse {
