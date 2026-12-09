@@ -717,7 +717,7 @@ where
             Type::Tuple(items) => {
                 let elems =
                     self.default_impl_tuple_items(state, items, value, id, Relation::Element)?;
-                Ok(elems.map(|elems| quote! { ( #( #elems ),* ) }))
+                Ok(elems.map(|elems| crate::tuple_tokens(&elems)))
             }
 
             Type::Unit => {

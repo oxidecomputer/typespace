@@ -36,6 +36,10 @@
 * `parameter_ident` passes an enum whose variants are all unit variants by
   value only when it is `Copy`; otherwise the enum is borrowed like any
   other named type.
+* A one-element tuple renders with its trailing comma, `(T,)`, as a type
+  and as a value. An enum variant's `From` impl is keyed by the type it
+  converts from, so an Item over `X` and a Tuple over `[X]` each get one,
+  and an Item over `(Y,)` and a Tuple over `[Y]` get none.
 
 ## [0.1.4] - 2026-11-23
 

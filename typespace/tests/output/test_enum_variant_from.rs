@@ -24,6 +24,16 @@ pub enum Overlap {
     Single(u32),
     Wrapped(u32),
 }
+impl ::std::convert::From<u32> for Overlap {
+    fn from(value: u32) -> Self {
+        Self::Single(value)
+    }
+}
+impl ::std::convert::From<(u32,)> for Overlap {
+    fn from(value: (u32,)) -> Self {
+        Self::Wrapped(value.0)
+    }
+}
 #[derive(::serde::Deserialize, ::serde::Serialize, Debug, PartialEq)]
 pub enum Point {
     Pair(u32, bool),
@@ -38,4 +48,9 @@ impl ::std::convert::From<(u32,)> for Point {
     fn from(value: (u32,)) -> Self {
         Self::One(value.0)
     }
+}
+#[derive(::serde::Deserialize, ::serde::Serialize, Debug, PartialEq)]
+pub enum Reverse {
+    Nested((u32,)),
+    Flat(u32),
 }

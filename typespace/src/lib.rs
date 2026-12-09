@@ -1437,6 +1437,16 @@ pub fn no_cycles<Id>(_: &Id) -> Id {
     panic!("unexpected cycle in typespace")
 }
 
+/// Render the parenthesized, comma-separated tuple over `parts`, a type
+/// or a value alike. A one-element tuple keeps the trailing comma that
+/// separates it from a parenthesized `parts[0]`.
+pub(crate) fn tuple_tokens(parts: &[TokenStream]) -> TokenStream {
+    match parts.len() {
+        1 => quote! { ( #( #parts, )* ) },
+        _ => quote! { ( #( #parts ),* ) },
+    }
+}
+
 /// A finalized, validated collection of types.
 ///
 /// Produced by [`TypespaceBuilder::finalize`]. Render every named type
@@ -1752,13 +1762,7 @@ impl<'a, Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TypespaceRendere
                     .iter()
                     .map(|inner_id| self.render_parameter_ident(inner_id, scope, lifetime, out))
                     .collect::<Vec<_>>();
-                // A one-element tuple needs its trailing comma, which
-                // is what separates it from a parenthesized type.
-                if inner.len() == 1 {
-                    quote! { ( #( #inner, )* ) }
-                } else {
-                    quote! { ( #( #inner ),* ) }
-                }
+                tuple_tokens(&inner)
             }
 
             Type::Unit | Type::Boolean | Type::Integer(_) | Type::Float(_) | Type::Never => {
@@ -1894,10 +1898,9 @@ impl<'a, Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TypespaceRendere
             Type::Tuple(schema_refs) => {
                 let inner_idents = schema_refs
                     .iter()
-                    .map(|id| self.render_ident_with_scope(id, scope, out));
-                quote! {
-                    ( #( #inner_idents ),* )
-                }
+                    .map(|id| self.render_ident_with_scope(id, scope, out))
+                    .collect::<Vec<_>>();
+                tuple_tokens(&inner_idents)
             }
 
             Type::Option(option_id) => {

@@ -687,10 +687,11 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Enum<Id> {
         name_ident: &Ident,
         out: &mut Outputspace,
     ) -> Vec<TokenStream> {
-        // Key each Item and Tuple variant by the rendered form of the types
-        // it carries. A key carried by more than one variant yields no impl
-        // for any of them, since two `From<Foo> for E` impls would not
-        // compile.
+        // Key each Item and Tuple variant by the rendered form of the type
+        // it converts from: an Item's payload type, or the tuple of a
+        // Tuple's payload types. A key carried by more than one variant
+        // yields no impl for any of them, since two `From<Foo> for E` impls
+        // would not compile.
         //
         // The key is the rendered form rather than ids because typespace gives
         // each anonymous type its own node, so two variants can carry
@@ -700,38 +701,27 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Enum<Id> {
         // faithful enough to answer that is the rendering written a second
         // way, which then has to be kept in agreement with the first.
         // Rendering settles it directly: a set and a vec that share a path, a
-        // unit and an empty tuple, a one-element tuple and its element, and a
-        // native declared as a container's path all compare equal without a
-        // rule for each.
+        // unit and an empty tuple, and a native declared as a container's
+        // path all compare equal without a rule for each.
         //
-        // TODO the key is the list of payload types, but what decides
-        // whether two impls collide is the type each one converts FROM: an
-        // Item variant gives `From<X>` and a Tuple gives `From<(X, Y)>`.
-        // Those come apart at one element. `Item(X)` and `Tuple([X])` give
-        // `From<X>` and `From<(X,)>`, which are different impls wanting
-        // different bodies (`Self::V(value)` against `Self::V(value.0)`),
-        // yet they key alike here and suppress each other. Keying on the
-        // converted-from type would let both render, and the match below
-        // already writes the right body for each kind.
-        //
-        // The reverse collision cannot happen yet: an Item carrying a
-        // one-element tuple type also converts from `(Y,)`, so it would
-        // clash with a Tuple over that element, but `render_ident_impl`
-        // joins tuple elements with a separator and never emits a trailing
-        // comma, so typespace cannot render `(Y,)` at all.
+        // The converted-from type is what decides a collision. An Item over
+        // `X` and a Tuple over `[X]` convert from `X` and `(X,)`, two impls
+        // with different bodies, so both render. An Item over `(Y,)` and a
+        // Tuple over `[Y]` both convert from `(Y,)`, so neither does.
         let unique_variants =
             self.variants
                 .iter()
                 .enumerate()
                 .fold(BTreeMap::new(), |mut map, (index, variant)| {
                     let key = match &variant.details {
-                        VariantDetails::Item(id) => {
-                            vec![typespace.render_ident(id, out).to_string()]
+                        VariantDetails::Item(id) => typespace.render_ident(id, out).to_string(),
+                        VariantDetails::Tuple(ids) => {
+                            let payloads = ids
+                                .iter()
+                                .map(|id| typespace.render_ident(id, out))
+                                .collect::<Vec<_>>();
+                            crate::tuple_tokens(&payloads).to_string()
                         }
-                        VariantDetails::Tuple(ids) => ids
-                            .iter()
-                            .map(|id| typespace.render_ident(id, out).to_string())
-                            .collect::<Vec<_>>(),
                         VariantDetails::Unit | VariantDetails::Struct(_) => return map,
                     };
                     map.entry(key)
@@ -780,12 +770,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Enum<Id> {
                             .iter()
                             .map(|id| typespace.render_ident(id, out))
                             .collect::<Vec<_>>();
-                        // A one-element tuple type needs its trailing comma to
-                        // be a tuple at all.
-                        let payload = match ids.len() {
-                            1 => quote! { ( #( #payloads, )* ) },
-                            _ => quote! { ( #( #payloads ),* ) },
-                        };
+                        let payload = crate::tuple_tokens(&payloads);
                         let field = (0..ids.len()).map(syn::Index::from);
                         Some(quote! {
                             impl ::std::convert::From<#payload> for #name_ident {
