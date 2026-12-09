@@ -30,6 +30,9 @@
   constructor, an enum's variant `From` impls); `TryFrom<&str>` and
   `TryFrom<String>`; then `Default`, `Display`, `FromStr`, `Serialize`,
   `Deserialize`, and `JsonSchema`.
+* A constrained newtype with no attached default value no longer derives
+  `Default`; a required `Default` on one fails `finalize` with
+  `OffenderReason::UncheckedDefault`.
 
 ## [0.1.4] - 2026-11-23
 

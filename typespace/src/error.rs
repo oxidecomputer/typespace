@@ -45,7 +45,10 @@
 //! than emitted with the constraint silently dropped.
 //! [`OffenderReason::RestElementsUnknown`] is a tuple struct whose rest
 //! has no element type the schema can name, refused for the same
-//! reason.
+//! reason. [`OffenderReason::UncheckedDefault`] is a constrained newtype
+//! with no attached default value: a derived `Default` would construct
+//! a value nothing checks against the constraints, so the trait is
+//! refused.
 //!
 //! One offending type reachable along several paths reports once per
 //! path. Conflicts are not deduplicated to a root cause, so a single
@@ -633,6 +636,13 @@ impl<Id: std::fmt::Display> std::fmt::Display for TraitConflict<Id> {
                  {fixed} fixed fields serializes elements of a type the \
                  schema cannot name"
             )?,
+            OffenderReason::UncheckedDefault => write!(
+                f,
+                "the newtype with id `{offender}` cannot implement the \
+                 required trait `{required}`: nothing checks the inner \
+                 type's default value against its constraints, and it has \
+                 no default value of its own"
+            )?,
         }
         // Render the chain innermost first, rustc style: each hop names
         // the type that passed the requirement along and the relation it
@@ -898,6 +908,13 @@ pub enum OffenderReason {
     /// translate between them. Ask the type for `JsonSchema08`, or do not
     /// ask it for `JsonSchema`.
     SchemaConstraintUnderSchemars1,
+
+    /// A constrained newtype asked for `Default` with no attached default
+    /// value. A derived impl would construct the inner type's default,
+    /// which nothing checks against the constraints, while an attached
+    /// value is checked at `finalize`. Attach a default value, or do not
+    /// ask this type for `Default`.
+    UncheckedDefault,
 }
 
 /// The subject of an [`Error::InvalidFlatten`] message: the type, or the

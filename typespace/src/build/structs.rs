@@ -2274,7 +2274,10 @@ fn same_value(a: &serde_json::Value, b: &serde_json::Value) -> bool {
 ///
 /// Each one returns a `ConversionError` naming the bound the value
 /// failed.
-fn numeric_checks<Id>(constraints: &NewtypeConstraints, inner: &Type<Id>) -> TokenStream {
+pub(crate) fn numeric_checks<Id>(
+    constraints: &NewtypeConstraints,
+    inner: &Type<Id>,
+) -> TokenStream {
     match (constraints, inner) {
         (
             NewtypeConstraints::Integer {

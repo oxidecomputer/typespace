@@ -3904,6 +3904,44 @@ fn test_default_withheld_from_constrained_newtype_without_a_value() {
     );
 }
 
+/// The same refusal when `Default` is required: `finalize` reports the
+/// newtype with [`OffenderReason::UncheckedDefault`]. An integer
+/// constraint whose bounds are the inner type's own limits checks
+/// nothing, so that newtype still derives `Default`.
+#[test]
+fn test_required_default_on_constrained_newtype_is_refused() {
+    let builder = typespace_builder!(
+        Settings::minimal().with_required_trait(TypespaceTrait::Default),
+        {
+            #[min_length = 1]
+            struct Name(String);
+        }
+    );
+    let Err(err) = builder.finalize(no_cycles) else {
+        panic!("finalization unexpectedly succeeded");
+    };
+    let Error::TraitConflicts { conflicts } = err else {
+        panic!("expected TraitConflicts, got: {err}");
+    };
+    assert_eq!(conflicts.len(), 1, "conflicts: {conflicts:#?}");
+    assert_eq!(conflicts[0].offender, "Name");
+    assert!(matches!(
+        conflicts[0].reason,
+        OffenderReason::UncheckedDefault
+    ));
+
+    let builder = typespace_builder!(
+        Settings::minimal().with_required_trait(TypespaceTrait::Default),
+        {
+            #[minimum = 0, maximum = 255]
+            struct Byte(u8);
+        }
+    );
+    let ts = builder.finalize(no_cycles).unwrap();
+    let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
+    assert!(common::implements(&file, "Byte", "Default"));
+}
+
 /// A default on a constrained newtype has to satisfy the constraints, or
 /// finalize rejects it with `InvalidDefault`. The generated default
 /// constructs the value directly, so this is the only check it gets.

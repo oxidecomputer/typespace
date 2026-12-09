@@ -830,6 +830,7 @@ where
 
         Type::NewtypeStruct(NewtypeStruct {
             common,
+            inner,
             constraints,
             ..
         }) => match trait_name {
@@ -856,6 +857,28 @@ where
                 }
                 _ => Feasibility::IfAllChildren,
             },
+            // A constrained newtype takes `Default` only from an attached
+            // value, which `finalize` checks against the constraints. A
+            // derived impl would construct the inner type's default, which
+            // nothing checks, so without a value the trait is refused. An
+            // integer constraint whose bounds all match the inner type's
+            // own limits checks nothing and renders as unconstrained, so it
+            // constrains nothing here either.
+            TypespaceTrait::Default
+                if common.default.is_none()
+                    && match constraints {
+                        NewtypeConstraints::None => false,
+                        NewtypeConstraints::Integer { .. } => {
+                            let inner_type = types
+                                .get(inner)
+                                .expect("every reference resolves before resolution");
+                            !crate::build::numeric_checks(constraints, inner_type).is_empty()
+                        }
+                        _ => true,
+                    } =>
+            {
+                Feasibility::Impossible(OffenderReason::UncheckedDefault)
+            }
             TypespaceTrait::Default if common.default.is_some() => Feasibility::IfSomeChildren(
                 default_checks
                     .whole_type
