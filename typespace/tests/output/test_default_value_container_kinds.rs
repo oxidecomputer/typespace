@@ -25,7 +25,7 @@ impl ::std::default::Default for ContainerDefaults {
 /// Generation of default values for serde.
 pub mod defaults {
     pub(super) fn container_defaults_numbers() -> ::std::vec::Vec<u32> {
-        vec![8_u32, 6_u32, 7_u32]
+        [8_u32, 6_u32, 7_u32].into_iter().collect()
     }
     pub(super) fn container_defaults_counts() -> ::std::collections::BTreeMap<
         ::std::string::String,

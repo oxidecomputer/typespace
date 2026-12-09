@@ -3,7 +3,7 @@
 pub struct Count(u32);
 impl ::std::ops::Deref for Count {
     type Target = u32;
-    fn deref(&self) -> &u32 {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

@@ -3,7 +3,7 @@
 pub struct Tags(::std::vec::Vec<::std::string::String>);
 impl ::std::ops::Deref for Tags {
     type Target = ::std::vec::Vec<::std::string::String>;
-    fn deref(&self) -> &::std::vec::Vec<::std::string::String> {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

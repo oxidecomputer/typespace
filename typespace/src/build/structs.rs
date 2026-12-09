@@ -262,10 +262,6 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Struct<Id> {
             .collect::<Vec<_>>();
 
         if typespace.has_builder(id) {
-            // TODO 9/1/2026
-            // for compat: some of these are unqualified and some are fully
-            // qualified; resolve.
-
             let prop_ident = rendered_properties
                 .iter()
                 .map(
@@ -308,7 +304,10 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Struct<Id> {
                     }
                     // This case is to avoid the clippy::unit_arg lint.
                     DefaultConstructor::Default if *is_unit => quote! { Ok(()) },
-                    DefaultConstructor::Default => quote! { Ok(Default::default()) },
+                    DefaultConstructor::Default => {
+                        let default = crate::std_default(&typespace.settings.std);
+                        quote! { Ok(#default::default()) }
+                    }
                     DefaultConstructor::Generated(default_expr) => {
                         quote! { Ok(super::#default_expr) }
                     }
@@ -420,12 +419,11 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Struct<Id> {
         let builder_impl = typespace
             .render_builder_ident(id, None)
             .map(|builder_ident| {
+                let default = crate::std_default(&typespace.settings.std);
                 quote! {
                     impl #name_ident {
                         pub fn builder() -> #builder_ident {
-                            // TODO 9/1/2026
-                            // TYPIFY COMPAT: Add std scope
-                            Default::default()
+                            #default::default()
                         }
                     }
                 }
@@ -438,10 +436,6 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Struct<Id> {
             // produces (and would trip clippy's `derivable_impls` lint
             // downstream). In that case we derive `Default` rather than
             // emitting the manual impl below.
-            //
-            // TODO 9/4/2026
-            // Default... or if it's optional? Not sure how typify handles
-            // this.
             if default.is_none()
                 && rendered_properties
                     .iter()
@@ -470,7 +464,10 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Struct<Id> {
                      }| {
                         let default_value = match default {
                             DefaultConstructor::None => unreachable!(),
-                            DefaultConstructor::Default => quote! { Default::default() },
+                            DefaultConstructor::Default => {
+                                let default = crate::std_default(&typespace.settings.std);
+                                quote! { #default::default() }
+                            }
                             DefaultConstructor::Generated(default_fn) => default_fn.clone(),
                         };
                         quote! {
@@ -2495,9 +2492,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
 
             impl ::std::ops::Deref for #name_ident {
                 type Target = #inner_ident;
-                // TODO: typespace compat
-                // fn deref(&self) -> &Self::Target {
-                fn deref(&self) -> & #inner_ident {
+                fn deref(&self) -> &Self::Target {
                     &self.0
                 }
             }

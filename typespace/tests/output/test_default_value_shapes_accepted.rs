@@ -3,7 +3,7 @@
 pub struct Addressed(pub ::std::net::IpAddr);
 impl ::std::ops::Deref for Addressed {
     type Target = ::std::net::IpAddr;
-    fn deref(&self) -> &::std::net::IpAddr {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
@@ -30,7 +30,7 @@ impl ::std::default::Default for Addressed {
 pub struct Blob(pub ::serde_json::Value);
 impl ::std::ops::Deref for Blob {
     type Target = ::serde_json::Value;
-    fn deref(&self) -> &::serde_json::Value {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
@@ -78,7 +78,7 @@ pub type Count = u32;
 pub struct Counted(pub Count);
 impl ::std::ops::Deref for Counted {
     type Target = Count;
-    fn deref(&self) -> &Count {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
@@ -134,7 +134,7 @@ impl<'de> ::serde::Deserialize<'de> for Marker {
 pub struct Weight(pub f64);
 impl ::std::ops::Deref for Weight {
     type Target = f64;
-    fn deref(&self) -> &f64 {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

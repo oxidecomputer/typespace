@@ -116,6 +116,6 @@ pub mod defaults {
         super::FixedTuple(1_u32, "a".to_string())
     }
     pub(super) fn tuple_struct_defaults_open() -> super::OpenTuple {
-        super::OpenTuple(1_u32, vec![2_u32, 3_u32, 4_u32])
+        super::OpenTuple(1_u32, [2_u32, 3_u32, 4_u32].into_iter().collect())
     }
 }

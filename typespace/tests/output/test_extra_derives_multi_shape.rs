@@ -28,7 +28,7 @@ impl ::std::convert::From<u32> for ShapeEnum {
 pub struct ShapeNewtype(pub u32);
 impl ::std::ops::Deref for ShapeNewtype {
     type Target = u32;
-    fn deref(&self) -> &u32 {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

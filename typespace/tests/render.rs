@@ -641,16 +641,33 @@ fn test_enum_variant_from() {
         }
 
         // An Item variant and a one-element Tuple variant over the
-        // same type key alike, so neither gets an impl even though
-        // `From<u32>` and `From<(u32,)>` would both compile.
+        // same type convert from `u32` and from `(u32,)`, so both get
+        // an impl.
         enum Overlap {
             Single(u32),
             #[tuple]
             Wrapped(u32),
         }
+
+        // An Item variant over a one-element tuple type and a
+        // one-element Tuple variant over its element both convert from
+        // `(u32,)`, so neither gets an impl.
+        enum Reverse {
+            Nested((u32,)),
+            #[tuple]
+            Flat(u32),
+        }
     });
 
     let ts = builder.finalize(no_cycles).unwrap();
+    let file = syn::parse2::<syn::File>(common::codespace(&ts).into_stream()).unwrap();
+    assert!(
+        !common::impls_of(&file, "Reverse")
+            .iter()
+            .any(|imp| imp.starts_with("From")),
+        "Reverse got a From impl: {:?}",
+        common::impls_of(&file, "Reverse")
+    );
 
     #[check_and_include("tests/output/test_enum_variant_from.rs", common::codespace(&ts).into_stream())]
     fn inner() {
@@ -661,6 +678,89 @@ fn test_enum_variant_from() {
             import::Point::Pair(1, true)
         );
         assert_eq!(import::Point::from((2u32,)), import::Point::One(2));
+        assert_eq!(import::Overlap::from(3u32), import::Overlap::Single(3));
+        assert_eq!(import::Overlap::from((4u32,)), import::Overlap::Wrapped(4));
+    }
+}
+
+/// A generated type named `Default` does not capture the generator's own
+/// `Default::default()` calls: under the fully qualified std setting
+/// every one names `::std::default::Default`. (schemars's derive writes
+/// an unqualified call of its own, so `JsonSchema` stays out of this.)
+#[test]
+fn test_type_named_default_does_not_shadow_the_trait() {
+    let settings = Settings::minimal()
+        .with_required_trait(TypespaceTrait::Debug)
+        .with_required_trait(TypespaceTrait::PartialEq)
+        .with_required_trait(TypespaceTrait::Serialize)
+        .with_required_trait(TypespaceTrait::Deserialize)
+        .with_desired_trait(TypespaceTrait::Default)
+        .with_struct_builder(true);
+    let builder = typespace_builder!(settings, {
+        struct Default {
+            #[default = 3]
+            level: u32,
+        }
+
+        struct Widget {
+            #[default]
+            name: String,
+            size: Optional<u32>,
+        }
+    });
+    let ts = builder.finalize(no_cycles).unwrap();
+
+    #[check_and_include(
+        "tests/output/test_type_named_default_does_not_shadow_the_trait.rs",
+        common::codespace(&ts).into_stream()
+    )]
+    fn inner() {
+        assert_eq!(import::Default::default().level, 3);
+        let widget = import::Widget::try_from(import::Widget::builder()).unwrap();
+        assert_eq!(widget.name, "");
+        assert_eq!(widget.size, None);
+    }
+}
+
+/// A one-element tuple renders with its trailing comma, `(T,)`, as a
+/// field type and as a value: `(T)` is `T`, and serde would write a
+/// scalar where the schema says a one-element array.
+#[test]
+fn test_one_element_tuple_field() {
+    let settings = Settings::minimal()
+        .with_required_trait(TypespaceTrait::Debug)
+        .with_required_trait(TypespaceTrait::PartialEq)
+        .with_required_trait(TypespaceTrait::Serialize)
+        .with_required_trait(TypespaceTrait::Deserialize)
+        .with_desired_trait(TypespaceTrait::Default);
+    let builder = typespace_builder!(settings, {
+        struct Holder {
+            one: (u32,),
+            #[default = [7]]
+            seven: (u32,),
+        }
+    });
+    let ts = builder.finalize(no_cycles).unwrap();
+
+    #[check_and_include(
+        "tests/output/test_one_element_tuple_field.rs",
+        common::codespace(&ts).into_stream()
+    )]
+    fn inner() {
+        let holder = import::Holder {
+            one: (1,),
+            seven: (7,),
+        };
+        let json = serde_json::to_string(&holder).unwrap();
+        assert_eq!(json, r#"{"one":[1],"seven":[7]}"#);
+        assert_eq!(
+            serde_json::from_str::<import::Holder>(&json).unwrap(),
+            holder
+        );
+        assert_eq!(
+            serde_json::from_str::<import::Holder>(r#"{"one":[1]}"#).unwrap(),
+            holder
+        );
     }
 }
 
@@ -4448,7 +4548,6 @@ fn test_default_value_container_kinds() {
 /// `[elem, ..].into_iter().collect()` expression the walk emits only
 /// needs `FromIterator`, which every one of these implements.
 #[test]
-#[ignore = "a Vec default renders as vec![..], which a configured vec type like VecDeque does not accept; goes with dropping the last vec! in generated code"]
 fn test_default_value_configured_containers() {
     let settings = default_settings()
         .with_vec_type(ContainerType::vec().with_path("::std::collections::VecDeque"))

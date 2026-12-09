@@ -48,9 +48,11 @@ pub mod defaults {
     pub(super) fn b_a() -> super::A {
         super::A {
             a: ::std::option::Option::Some(
-                Box::new(super::A {
+                ::std::boxed::Box::new(super::A {
                     a: ::std::option::Option::Some(
-                        Box::new(super::A { a: Default::default() }),
+                        ::std::boxed::Box::new(super::A {
+                            a: ::std::default::Default::default(),
+                        }),
                     ),
                 }),
             ),
@@ -58,9 +60,9 @@ pub mod defaults {
     }
     pub(super) fn c_c() -> ::std::option::Option<::std::boxed::Box<super::C>> {
         ::std::option::Option::Some(
-            Box::new(super::C {
+            ::std::boxed::Box::new(super::C {
                 c: ::std::option::Option::Some(
-                    Box::new(super::C {
+                    ::std::boxed::Box::new(super::C {
                         c: ::std::option::Option::None,
                         x: 2_u32,
                     }),
@@ -71,11 +73,11 @@ pub mod defaults {
     }
     pub(super) fn d_c() -> ::std::option::Option<::std::boxed::Box<super::C>> {
         ::std::option::Option::Some(
-            Box::new(super::C {
+            ::std::boxed::Box::new(super::C {
                 c: ::std::option::Option::Some(
-                    Box::new(super::C {
+                    ::std::boxed::Box::new(super::C {
                         c: ::std::option::Option::Some(
-                            Box::new(super::C {
+                            ::std::boxed::Box::new(super::C {
                                 c: ::std::option::Option::None,
                                 x: 2_u32,
                             }),
@@ -90,11 +92,11 @@ pub mod defaults {
     pub(super) fn e_d() -> super::D {
         super::D {
             c: ::std::option::Option::Some(
-                Box::new(super::C {
+                ::std::boxed::Box::new(super::C {
                     c: ::std::option::Option::Some(
-                        Box::new(super::C {
+                        ::std::boxed::Box::new(super::C {
                             c: ::std::option::Option::Some(
-                                Box::new(super::C {
+                                ::std::boxed::Box::new(super::C {
                                     c: ::std::option::Option::None,
                                     x: 2_u32,
                                 }),

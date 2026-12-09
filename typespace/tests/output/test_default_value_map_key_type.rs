@@ -12,7 +12,7 @@
 pub struct Key(pub ::std::string::String);
 impl ::std::ops::Deref for Key {
     type Target = ::std::string::String;
-    fn deref(&self) -> &::std::string::String {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

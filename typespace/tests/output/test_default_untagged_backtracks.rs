@@ -19,7 +19,7 @@ pub enum U {
 pub struct Wrap(pub u32);
 impl ::std::ops::Deref for Wrap {
     type Target = u32;
-    fn deref(&self) -> &u32 {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

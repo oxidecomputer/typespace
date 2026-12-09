@@ -16,7 +16,7 @@ impl ::std::default::Default for Config {
         Config {
             b: 7_u32,
             name: "bob".to_string(),
-            note: Default::default(),
+            note: ::std::default::Default::default(),
         }
     }
 }

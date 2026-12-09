@@ -3,7 +3,7 @@
 pub struct Pair(::std::vec::Vec<i64>);
 impl ::std::ops::Deref for Pair {
     type Target = ::std::vec::Vec<i64>;
-    fn deref(&self) -> &::std::vec::Vec<i64> {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

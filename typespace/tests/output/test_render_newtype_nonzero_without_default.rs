@@ -3,7 +3,7 @@
 pub struct Holder(pub ::std::num::NonZeroU64);
 impl ::std::ops::Deref for Holder {
     type Target = ::std::num::NonZeroU64;
-    fn deref(&self) -> &::std::num::NonZeroU64 {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

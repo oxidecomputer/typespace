@@ -20,7 +20,7 @@ impl ::std::default::Default for Piggies {
     fn default() -> Self {
         Piggies {
             piggy_a: ::json_serde::OptionalNullable::value("roast beef".to_string()),
-            piggy_b: Default::default(),
+            piggy_b: ::std::default::Default::default(),
             piggy_c: ::json_serde::OptionalNullable::null(),
         }
     }

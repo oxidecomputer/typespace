@@ -3,7 +3,7 @@
 pub struct Closed(f64);
 impl ::std::ops::Deref for Closed {
     type Target = f64;
-    fn deref(&self) -> &f64 {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
@@ -79,7 +79,7 @@ impl ::schemars::JsonSchema for Closed {
 pub struct Open(f64);
 impl ::std::ops::Deref for Open {
     type Target = f64;
-    fn deref(&self) -> &f64 {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

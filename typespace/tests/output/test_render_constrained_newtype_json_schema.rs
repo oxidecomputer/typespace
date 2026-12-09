@@ -20,7 +20,7 @@ pub struct Coords {
 pub struct EvenCoords(Coords);
 impl ::std::ops::Deref for EvenCoords {
     type Target = Coords;
-    fn deref(&self) -> &Coords {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

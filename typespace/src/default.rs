@@ -581,9 +581,11 @@ where
                 let inner = self.at(state, id, Relation::Boxed, |state| {
                     self.expansion_guard_default_impl(state, type_id, value)
                 })?;
-                // TODO 9/4/2026
-                // We need Settings to know what to render here...
-                Ok(inner.map(|inner| quote! { Box::new(#inner) }))
+                let box_type = match &self.settings.std {
+                    Std::FullyQualified => quote! { ::std::boxed::Box },
+                    Std::Unqualified => quote! { Box },
+                };
+                Ok(inner.map(|inner| quote! { #box_type::new(#inner) }))
             }
             Type::Vec(elem_id) => {
                 let arr = value.as_array().ok_or_else(|| Error::InvalidDefault {
@@ -605,11 +607,7 @@ where
                         .into_iter()
                         .map(|elem| elem.expect("a value should be generated with Mode::Generate"));
 
-                    // TODO 9/8/2026
-                    // TYPIFY COMPAT: could rationalize this and Set below;
-                    // typify expects vec![] explicitly, but we could change
-                    // that.
-                    quote! { vec![ #( #elems ),* ] }
+                    quote! { [ #( #elems ),* ].into_iter().collect() }
                 }))
             }
             Type::Map(key_id, value_id) => {
@@ -717,7 +715,7 @@ where
             Type::Tuple(items) => {
                 let elems =
                     self.default_impl_tuple_items(state, items, value, id, Relation::Element)?;
-                Ok(elems.map(|elems| quote! { ( #( #elems ),* ) }))
+                Ok(elems.map(|elems| crate::tuple_tokens(&elems)))
             }
 
             Type::Unit => {
@@ -929,11 +927,10 @@ where
                             });
                         }
                         if self.mode == Mode::Generate {
-                            // TODO 9/4/2026
-                            // Qualify default Default
                             let prop_ident = format_ident!("{}", prop_info.rust_name);
+                            let default = crate::std_default(&self.settings.std);
                             rendered_properties.push(quote! {
-                                #prop_ident: Default::default()
+                                #prop_ident: #default::default()
                             });
                         }
                     }
@@ -1084,9 +1081,8 @@ where
                             #some(#prop_default)
                         }
                     } else {
-                        // TODO 9/8/2026
-                        // qualify Default
-                        quote! { Default::default() }
+                        let default = crate::std_default(&self.settings.std);
+                        quote! { #default::default() }
                     };
                     if self.mode == Mode::Generate {
                         let prop_ident = format_ident!("{}", prop_info.rust_name);

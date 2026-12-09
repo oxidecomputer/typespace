@@ -3,7 +3,7 @@
 pub struct Ratio(f64);
 impl ::std::ops::Deref for Ratio {
     type Target = f64;
-    fn deref(&self) -> &f64 {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
@@ -71,7 +71,7 @@ impl ::schemars::JsonSchema for Ratio {
 pub struct Scale(f32);
 impl ::std::ops::Deref for Scale {
     type Target = f32;
-    fn deref(&self) -> &f32 {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
@@ -146,7 +146,7 @@ impl ::schemars::JsonSchema for Scale {
 pub struct Tenths(f64);
 impl ::std::ops::Deref for Tenths {
     type Target = f64;
-    fn deref(&self) -> &f64 {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

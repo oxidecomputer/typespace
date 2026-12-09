@@ -15,7 +15,7 @@
 pub struct AtLeastOne(::std::num::NonZeroU32);
 impl ::std::ops::Deref for AtLeastOne {
     type Target = ::std::num::NonZeroU32;
-    fn deref(&self) -> &::std::num::NonZeroU32 {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
@@ -45,7 +45,7 @@ impl ::std::str::FromStr for AtLeastOne {
 pub struct AtLeastTwo(::std::num::NonZeroU32);
 impl ::std::ops::Deref for AtLeastTwo {
     type Target = ::std::num::NonZeroU32;
-    fn deref(&self) -> &::std::num::NonZeroU32 {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
@@ -109,7 +109,7 @@ impl ::schemars::JsonSchema for AtLeastTwo {
 pub struct Count(u32);
 impl ::std::ops::Deref for Count {
     type Target = u32;
-    fn deref(&self) -> &u32 {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
@@ -178,7 +178,7 @@ impl ::schemars::JsonSchema for Count {
 pub struct Even(::std::num::NonZeroU32);
 impl ::std::ops::Deref for Even {
     type Target = ::std::num::NonZeroU32;
-    fn deref(&self) -> &::std::num::NonZeroU32 {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
@@ -242,7 +242,7 @@ impl ::schemars::JsonSchema for Even {
 pub struct Offset(i32);
 impl ::std::ops::Deref for Offset {
     type Target = i32;
-    fn deref(&self) -> &i32 {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
@@ -307,7 +307,7 @@ impl ::schemars::JsonSchema for Offset {
 pub struct Percent(u8);
 impl ::std::ops::Deref for Percent {
     type Target = u8;
-    fn deref(&self) -> &u8 {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

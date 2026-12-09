@@ -727,7 +727,7 @@ impl ::schemars::JsonSchema for Wrapped {
 pub struct Wrapper(pub Vec<String>);
 impl ::std::ops::Deref for Wrapper {
     type Target = Vec<String>;
-    fn deref(&self) -> &Vec<String> {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

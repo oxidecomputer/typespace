@@ -3,7 +3,7 @@
 pub struct AnchoredUrl(::url::Url);
 impl ::std::ops::Deref for AnchoredUrl {
     type Target = ::url::Url;
-    fn deref(&self) -> &::url::Url {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
