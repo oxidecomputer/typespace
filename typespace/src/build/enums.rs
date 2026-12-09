@@ -257,10 +257,10 @@ impl<Id> Enum<Id> {
     ///
     /// This is broader than [`Enum::all_tagged_unit_variants`], which
     /// excludes an empty or untagged enum--exclusions that serve the
-    /// bespoke `Display` and `FromStr` impls. typify's
-    /// comparison-derive exception and its by-value parameter rule both
-    /// check only that every variant is a unit variant, which an empty
-    /// variant list satisfies vacuously, so both read this predicate.
+    /// bespoke `Display` and `FromStr` impls. The by-value parameter
+    /// rule checks only that every variant is a unit variant, which an
+    /// empty variant list satisfies vacuously, so it reads this
+    /// predicate.
     pub(crate) fn every_variant_is_unit(&self) -> bool {
         self.variants
             .iter()
