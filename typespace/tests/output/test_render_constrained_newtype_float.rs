@@ -12,21 +12,6 @@ impl ::std::convert::From<Ratio> for f64 {
         value.0
     }
 }
-impl ::std::fmt::Display for Ratio {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-        self.0.fmt(f)
-    }
-}
-impl ::std::str::FromStr for Ratio {
-    type Err = self::error::ConversionError;
-    fn from_str(
-        value: &str,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        let value = <f64 as ::std::str::FromStr>::from_str(value)
-            .map_err(|_| "could not be parsed as the inner type")?;
-        ::std::convert::TryFrom::try_from(value)
-    }
-}
 impl ::std::convert::TryFrom<f64> for Ratio {
     type Error = self::error::ConversionError;
     fn try_from(
@@ -42,6 +27,21 @@ impl ::std::convert::TryFrom<f64> for Ratio {
             return Err("not less than 1".into());
         }
         Ok(Self(value))
+    }
+}
+impl ::std::fmt::Display for Ratio {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for Ratio {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        let value = <f64 as ::std::str::FromStr>::from_str(value)
+            .map_err(|_| "could not be parsed as the inner type")?;
+        ::std::convert::TryFrom::try_from(value)
     }
 }
 impl<'de> ::serde::Deserialize<'de> for Ratio {
@@ -80,21 +80,6 @@ impl ::std::convert::From<Scale> for f32 {
         value.0
     }
 }
-impl ::std::fmt::Display for Scale {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-        self.0.fmt(f)
-    }
-}
-impl ::std::str::FromStr for Scale {
-    type Err = self::error::ConversionError;
-    fn from_str(
-        value: &str,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        let value = <f32 as ::std::str::FromStr>::from_str(value)
-            .map_err(|_| "could not be parsed as the inner type")?;
-        ::std::convert::TryFrom::try_from(value)
-    }
-}
 impl ::std::convert::TryFrom<f32> for Scale {
     type Error = self::error::ConversionError;
     fn try_from(
@@ -116,6 +101,21 @@ impl ::std::convert::TryFrom<f32> for Scale {
             return Err("not a multiple of 0.5".into());
         }
         Ok(Self(value))
+    }
+}
+impl ::std::fmt::Display for Scale {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for Scale {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        let value = <f32 as ::std::str::FromStr>::from_str(value)
+            .map_err(|_| "could not be parsed as the inner type")?;
+        ::std::convert::TryFrom::try_from(value)
     }
 }
 impl<'de> ::serde::Deserialize<'de> for Scale {
@@ -155,21 +155,6 @@ impl ::std::convert::From<Tenths> for f64 {
         value.0
     }
 }
-impl ::std::fmt::Display for Tenths {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-        self.0.fmt(f)
-    }
-}
-impl ::std::str::FromStr for Tenths {
-    type Err = self::error::ConversionError;
-    fn from_str(
-        value: &str,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        let value = <f64 as ::std::str::FromStr>::from_str(value)
-            .map_err(|_| "could not be parsed as the inner type")?;
-        ::std::convert::TryFrom::try_from(value)
-    }
-}
 impl ::std::convert::TryFrom<f64> for Tenths {
     type Error = self::error::ConversionError;
     fn try_from(
@@ -185,6 +170,21 @@ impl ::std::convert::TryFrom<f64> for Tenths {
             return Err("not a multiple of 0.1".into());
         }
         Ok(Self(value))
+    }
+}
+impl ::std::fmt::Display for Tenths {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for Tenths {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        let value = <f64 as ::std::str::FromStr>::from_str(value)
+            .map_err(|_| "could not be parsed as the inner type")?;
+        ::std::convert::TryFrom::try_from(value)
     }
 }
 impl<'de> ::serde::Deserialize<'de> for Tenths {

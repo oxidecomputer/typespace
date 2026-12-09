@@ -483,13 +483,13 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Enum<Id> {
                 #( #rendered_variants, )*
             }
 
-            #display_impl
-            #from_str_impl
+            #( #variant_from )*
+
             #try_from_impl
 
             #default_impl
-
-            #( #variant_from )*
+            #display_impl
+            #from_str_impl
         }
     }
 

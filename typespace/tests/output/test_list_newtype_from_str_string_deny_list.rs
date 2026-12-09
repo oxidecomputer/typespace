@@ -11,17 +11,6 @@ impl ::std::convert::From<Username> for ::std::string::String {
         value.0
     }
 }
-impl ::std::str::FromStr for Username {
-    type Err = self::error::ConversionError;
-    fn from_str(
-        value: &str,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        value
-            .parse::<::std::string::String>()
-            .map_err(|e| ::std::string::ToString::to_string(&e).into())
-            .and_then(Self::try_from)
-    }
-}
 impl ::std::convert::TryFrom<::std::string::String> for Username {
     type Error = self::error::ConversionError;
     fn try_from(
@@ -32,6 +21,17 @@ impl ::std::convert::TryFrom<::std::string::String> for Username {
         } else {
             Ok(Self(value))
         }
+    }
+}
+impl ::std::str::FromStr for Username {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value
+            .parse::<::std::string::String>()
+            .map_err(|e| ::std::string::ToString::to_string(&e).into())
+            .and_then(Self::try_from)
     }
 }
 /// Error types.

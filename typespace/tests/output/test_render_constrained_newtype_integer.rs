@@ -54,6 +54,17 @@ impl ::std::convert::From<AtLeastTwo> for ::std::num::NonZeroU32 {
         value.0
     }
 }
+impl ::std::convert::TryFrom<::std::num::NonZeroU32> for AtLeastTwo {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::num::NonZeroU32,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.get() < 2_u32 {
+            return Err("less than 2".into());
+        }
+        Ok(Self(value))
+    }
+}
 impl ::std::fmt::Display for AtLeastTwo {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         self.0.fmt(f)
@@ -67,17 +78,6 @@ impl ::std::str::FromStr for AtLeastTwo {
         let value = <::std::num::NonZeroU32 as ::std::str::FromStr>::from_str(value)
             .map_err(|_| "could not be parsed as the inner type")?;
         ::std::convert::TryFrom::try_from(value)
-    }
-}
-impl ::std::convert::TryFrom<::std::num::NonZeroU32> for AtLeastTwo {
-    type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::num::NonZeroU32,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        if value.get() < 2_u32 {
-            return Err("less than 2".into());
-        }
-        Ok(Self(value))
     }
 }
 impl<'de> ::serde::Deserialize<'de> for AtLeastTwo {
@@ -118,21 +118,6 @@ impl ::std::convert::From<Count> for u32 {
         value.0
     }
 }
-impl ::std::fmt::Display for Count {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-        self.0.fmt(f)
-    }
-}
-impl ::std::str::FromStr for Count {
-    type Err = self::error::ConversionError;
-    fn from_str(
-        value: &str,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        let value = <u32 as ::std::str::FromStr>::from_str(value)
-            .map_err(|_| "could not be parsed as the inner type")?;
-        ::std::convert::TryFrom::try_from(value)
-    }
-}
 impl ::std::convert::TryFrom<u32> for Count {
     type Error = self::error::ConversionError;
     fn try_from(
@@ -148,6 +133,21 @@ impl ::std::convert::TryFrom<u32> for Count {
             return Err("not a multiple of 5".into());
         }
         Ok(Self(value))
+    }
+}
+impl ::std::fmt::Display for Count {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for Count {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        let value = <u32 as ::std::str::FromStr>::from_str(value)
+            .map_err(|_| "could not be parsed as the inner type")?;
+        ::std::convert::TryFrom::try_from(value)
     }
 }
 impl<'de> ::serde::Deserialize<'de> for Count {
@@ -187,6 +187,17 @@ impl ::std::convert::From<Even> for ::std::num::NonZeroU32 {
         value.0
     }
 }
+impl ::std::convert::TryFrom<::std::num::NonZeroU32> for Even {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::num::NonZeroU32,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.get() % 2_u32 != 0_u32 {
+            return Err("not a multiple of 2".into());
+        }
+        Ok(Self(value))
+    }
+}
 impl ::std::fmt::Display for Even {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         self.0.fmt(f)
@@ -200,17 +211,6 @@ impl ::std::str::FromStr for Even {
         let value = <::std::num::NonZeroU32 as ::std::str::FromStr>::from_str(value)
             .map_err(|_| "could not be parsed as the inner type")?;
         ::std::convert::TryFrom::try_from(value)
-    }
-}
-impl ::std::convert::TryFrom<::std::num::NonZeroU32> for Even {
-    type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::num::NonZeroU32,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        if value.get() % 2_u32 != 0_u32 {
-            return Err("not a multiple of 2".into());
-        }
-        Ok(Self(value))
     }
 }
 impl<'de> ::serde::Deserialize<'de> for Even {
@@ -251,6 +251,20 @@ impl ::std::convert::From<Offset> for i32 {
         value.0
     }
 }
+impl ::std::convert::TryFrom<i32> for Offset {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: i32,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value < -10_i32 {
+            return Err("less than -10".into());
+        }
+        if value > 10_i32 {
+            return Err("greater than 10".into());
+        }
+        Ok(Self(value))
+    }
+}
 impl ::std::fmt::Display for Offset {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         self.0.fmt(f)
@@ -264,20 +278,6 @@ impl ::std::str::FromStr for Offset {
         let value = <i32 as ::std::str::FromStr>::from_str(value)
             .map_err(|_| "could not be parsed as the inner type")?;
         ::std::convert::TryFrom::try_from(value)
-    }
-}
-impl ::std::convert::TryFrom<i32> for Offset {
-    type Error = self::error::ConversionError;
-    fn try_from(
-        value: i32,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        if value < -10_i32 {
-            return Err("less than -10".into());
-        }
-        if value > 10_i32 {
-            return Err("greater than 10".into());
-        }
-        Ok(Self(value))
     }
 }
 impl<'de> ::serde::Deserialize<'de> for Offset {
@@ -316,6 +316,15 @@ impl ::std::convert::From<Percent> for u8 {
         value.0
     }
 }
+impl ::std::convert::TryFrom<u8> for Percent {
+    type Error = self::error::ConversionError;
+    fn try_from(value: u8) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value > 100_u8 {
+            return Err("greater than 100".into());
+        }
+        Ok(Self(value))
+    }
+}
 impl ::std::fmt::Display for Percent {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         self.0.fmt(f)
@@ -329,15 +338,6 @@ impl ::std::str::FromStr for Percent {
         let value = <u8 as ::std::str::FromStr>::from_str(value)
             .map_err(|_| "could not be parsed as the inner type")?;
         ::std::convert::TryFrom::try_from(value)
-    }
-}
-impl ::std::convert::TryFrom<u8> for Percent {
-    type Error = self::error::ConversionError;
-    fn try_from(value: u8) -> ::std::result::Result<Self, self::error::ConversionError> {
-        if value > 100_u8 {
-            return Err("greater than 100".into());
-        }
-        Ok(Self(value))
     }
 }
 impl<'de> ::serde::Deserialize<'de> for Percent {

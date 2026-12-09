@@ -664,11 +664,11 @@ fn test_enum_variant_from() {
     }
 }
 
-// `Default` precedes an enum's per-variant payload conversions. This
+// An enum's per-variant payload conversions precede its `Default`. This
 // enum carries both, so the order guard over tests/output reads a group
 // that ranks the two against each other.
 #[test]
-fn test_enum_default_precedes_variant_from() {
+fn test_enum_variant_from_precedes_default() {
     let settings = Settings::minimal()
         .with_desired_trait(TypespaceTrait::Default)
         .with_required_trait(TypespaceTrait::Debug)
@@ -685,7 +685,7 @@ fn test_enum_default_precedes_variant_from() {
     let ts = builder.finalize(no_cycles).unwrap();
 
     #[check_and_include(
-        "tests/output/test_enum_default_precedes_variant_from.rs",
+        "tests/output/test_enum_variant_from_precedes_default.rs",
         common::codespace(&ts).into_stream()
     )]
     fn inner() {

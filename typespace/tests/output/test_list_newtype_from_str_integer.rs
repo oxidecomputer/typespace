@@ -11,6 +11,18 @@ impl ::std::convert::From<BlockSize> for i64 {
         value.0
     }
 }
+impl ::std::convert::TryFrom<i64> for BlockSize {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: i64,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if ![512_i64, 2048_i64, 4096_i64].contains(&value) {
+            Err("invalid value".into())
+        } else {
+            Ok(Self(value))
+        }
+    }
+}
 impl ::std::fmt::Display for BlockSize {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         self.0.fmt(f)
@@ -25,18 +37,6 @@ impl ::std::str::FromStr for BlockSize {
             .parse::<i64>()
             .map_err(|e| ::std::string::ToString::to_string(&e).into())
             .and_then(Self::try_from)
-    }
-}
-impl ::std::convert::TryFrom<i64> for BlockSize {
-    type Error = self::error::ConversionError;
-    fn try_from(
-        value: i64,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        if ![512_i64, 2048_i64, 4096_i64].contains(&value) {
-            Err("invalid value".into())
-        } else {
-            Ok(Self(value))
-        }
     }
 }
 /// Error types.
