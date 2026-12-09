@@ -128,7 +128,7 @@ pub struct Widget {
 pub struct Wrapper(pub String);
 impl ::std::ops::Deref for Wrapper {
     type Target = String;
-    fn deref(&self) -> &String {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

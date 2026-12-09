@@ -3,7 +3,7 @@
 pub struct Terse(::std::string::String);
 impl ::std::ops::Deref for Terse {
     type Target = ::std::string::String;
-    fn deref(&self) -> &::std::string::String {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

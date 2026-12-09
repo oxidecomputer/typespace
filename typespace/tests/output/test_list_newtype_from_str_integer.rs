@@ -2,7 +2,7 @@
 pub struct BlockSize(i64);
 impl ::std::ops::Deref for BlockSize {
     type Target = i64;
-    fn deref(&self) -> &i64 {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

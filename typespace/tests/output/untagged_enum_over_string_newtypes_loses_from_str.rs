@@ -1,7 +1,7 @@
 pub struct Literal(pub ::std::string::String);
 impl ::std::ops::Deref for Literal {
     type Target = ::std::string::String;
-    fn deref(&self) -> &::std::string::String {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
@@ -29,7 +29,7 @@ impl ::std::str::FromStr for Literal {
 pub struct Reference(pub ::std::string::String);
 impl ::std::ops::Deref for Reference {
     type Target = ::std::string::String;
-    fn deref(&self) -> &::std::string::String {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

@@ -164,7 +164,7 @@ pub mod both {
     pub struct Wrapper(pub String);
     impl ::std::ops::Deref for Wrapper {
         type Target = String;
-        fn deref(&self) -> &String {
+        fn deref(&self) -> &Self::Target {
             &self.0
         }
     }
@@ -331,7 +331,7 @@ pub mod deserialize_only {
     pub struct Wrapper(pub String);
     impl ::std::ops::Deref for Wrapper {
         type Target = String;
-        fn deref(&self) -> &String {
+        fn deref(&self) -> &Self::Target {
             &self.0
         }
     }
@@ -419,7 +419,7 @@ pub mod neither {
     pub struct Wrapper(pub String);
     impl ::std::ops::Deref for Wrapper {
         type Target = String;
-        fn deref(&self) -> &String {
+        fn deref(&self) -> &Self::Target {
             &self.0
         }
     }
@@ -547,7 +547,7 @@ pub mod serialize_only {
     pub struct Wrapper(pub String);
     impl ::std::ops::Deref for Wrapper {
         type Target = String;
-        fn deref(&self) -> &String {
+        fn deref(&self) -> &Self::Target {
             &self.0
         }
     }

@@ -12,7 +12,7 @@ pub enum Mode {
 pub struct Nginx(Mode);
 impl ::std::ops::Deref for Nginx {
     type Target = Mode;
-    fn deref(&self) -> &Mode {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

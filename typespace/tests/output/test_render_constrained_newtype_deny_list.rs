@@ -1,7 +1,7 @@
 pub struct DeniedJson(super::json_values::Value);
 impl ::std::ops::Deref for DeniedJson {
     type Target = super::json_values::Value;
-    fn deref(&self) -> &super::json_values::Value {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

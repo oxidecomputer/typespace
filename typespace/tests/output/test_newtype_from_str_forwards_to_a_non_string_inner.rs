@@ -2,7 +2,7 @@
 pub struct Port(pub u32);
 impl ::std::ops::Deref for Port {
     type Target = u32;
-    fn deref(&self) -> &u32 {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

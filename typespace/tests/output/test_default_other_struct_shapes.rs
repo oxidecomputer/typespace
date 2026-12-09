@@ -3,7 +3,7 @@
 pub struct NewtypeShape(pub ::std::string::String);
 impl ::std::ops::Deref for NewtypeShape {
     type Target = ::std::string::String;
-    fn deref(&self) -> &::std::string::String {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

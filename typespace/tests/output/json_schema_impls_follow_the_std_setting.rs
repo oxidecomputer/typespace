@@ -37,7 +37,7 @@ impl ::schemars::JsonSchema for Pair {
 pub struct Short(String);
 impl ::std::ops::Deref for Short {
     type Target = String;
-    fn deref(&self) -> &String {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

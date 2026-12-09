@@ -3,7 +3,7 @@
 pub struct MyInt(pub u32);
 impl ::std::ops::Deref for MyInt {
     type Target = u32;
-    fn deref(&self) -> &u32 {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
@@ -23,7 +23,7 @@ impl ::std::convert::From<u32> for MyInt {
 pub struct MyString(pub String);
 impl ::std::ops::Deref for MyString {
     type Target = String;
-    fn deref(&self) -> &String {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

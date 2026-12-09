@@ -3,7 +3,7 @@
 pub struct Allowed(::std::string::String);
 impl ::std::ops::Deref for Allowed {
     type Target = ::std::string::String;
-    fn deref(&self) -> &::std::string::String {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
@@ -61,7 +61,7 @@ impl ::schemars::JsonSchema for Allowed {
 pub struct Denied(::std::string::String);
 impl ::std::ops::Deref for Denied {
     type Target = ::std::string::String;
-    fn deref(&self) -> &::std::string::String {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }

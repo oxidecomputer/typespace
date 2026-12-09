@@ -3,7 +3,7 @@
 pub struct Bounded(::std::string::String);
 impl ::std::ops::Deref for Bounded {
     type Target = ::std::string::String;
-    fn deref(&self) -> &::std::string::String {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
@@ -73,7 +73,7 @@ impl ::schemars::JsonSchema for Bounded {
 pub struct OnePattern(::std::string::String);
 impl ::std::ops::Deref for OnePattern {
     type Target = ::std::string::String;
-    fn deref(&self) -> &::std::string::String {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
@@ -137,7 +137,7 @@ impl ::schemars::JsonSchema for OnePattern {
 pub struct TwoPatterns(::std::string::String);
 impl ::std::ops::Deref for TwoPatterns {
     type Target = ::std::string::String;
-    fn deref(&self) -> &::std::string::String {
+    fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
