@@ -71,8 +71,8 @@ impl<'a, Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Type<'a, Id> {
     /// The Rust identifier suitable for use as a function parameter type.
     ///
     /// A caller passes what it owns cheaply and borrows the rest: a
-    /// primitive, the unit type, and an enum whose variants are all
-    /// unit variants go by value; a `String` becomes a `&str`; and
+    /// primitive, the unit type, and a `Copy` enum whose variants are
+    /// all unit variants go by value; a `String` becomes a `&str`; and
     /// every other owned type (a struct, a newtype, a `Vec`, a `Map`,
     /// a JSON value) is prefixed with `&`. An `Option` and a tuple
     /// keep their own syntax and apply the rule to what they hold, so

@@ -1656,13 +1656,36 @@ impl<'a, Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TypespaceRendere
         })
     }
 
+    /// Whether an enum whose variants are all unit variants is `Copy`.
+    ///
+    /// Such an enum has no children to withhold the trait, so it is
+    /// `Copy` exactly when something requests it: the settings require
+    /// or desire it, a crate-wide derive requires it, or the type's own
+    /// derives name it. The settings and the type decide this on their
+    /// own, so the builder answers it before finalization.
+    fn unit_enum_is_copy(&self, type_enum: &Enum<Id>) -> bool {
+        let copy = TypespaceTrait::Copy;
+        self.settings.required_traits.contains(&copy)
+            || self.settings.desired_traits.contains(&copy)
+            || self
+                .settings
+                .extra_derives
+                .iter()
+                .any(|derive| derive.bounds().contains(&copy))
+            || type_enum
+                .common
+                .extra_derives()
+                .iter()
+                .any(|derive| TypespaceTrait::from_path(derive) == Some(copy))
+    }
+
     /// Render the identifier of a type as it reads in parameter
     /// position, optionally scoped to a module and optionally carrying
     /// an explicit lifetime on each reference it introduces.
     ///
     /// A caller passes what it owns cheaply and borrows the rest:
-    /// primitives, the unit type, and an enum whose variants are all
-    /// unit variants go by value, a `String` becomes a `&str`, and
+    /// primitives, the unit type, and a `Copy` enum whose variants are
+    /// all unit variants go by value, a `String` becomes a `&str`, and
     /// every other owned type is prefixed with `&`. An `Option` and a
     /// tuple keep their own syntax and apply the rule to what they
     /// hold, so an `Option<String>` reads as `Option<&str>`.
@@ -1677,9 +1700,12 @@ impl<'a, Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TypespaceRendere
             .map(|name| syn::Lifetime::new(&format!("'{name}"), proc_macro2::Span::call_site()));
 
         match self.types.get(id).expect("invalid type id") {
-            // An all-unit-variant enum is value-like, so it passes by
-            // value rather than by reference.
-            Type::Enum(type_enum) if type_enum.every_variant_is_unit() => {
+            // A bare discriminant goes by value when it is `Copy`; without
+            // `Copy` a by-value parameter would move the caller's value, so
+            // the enum is borrowed like every other named type.
+            Type::Enum(type_enum)
+                if type_enum.every_variant_is_unit() && self.unit_enum_is_copy(type_enum) =>
+            {
                 self.render_ident_with_scope(id, scope, out)
             }
 
