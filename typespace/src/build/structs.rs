@@ -2835,8 +2835,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     })
                     .collect::<Vec<_>>();
 
-                // A single check renders bare; several render each in its own
-                // block.
+                // Special case a singleton for simplified generated code.
                 let pat = match &pat[..] {
                     [] => TokenStream::new(),
                     [solo] => solo.clone(),
