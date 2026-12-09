@@ -2553,11 +2553,11 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                 // An unconstrained newtype parses and prints according to its
                 // inner value.
                 let from_str_impl = traits.remove(TypespaceTrait::FromStr).then(|| {
-                    // TYPIFY COMPAT: a newtype directly over `String` takes
-                    // the value verbatim, so its FromStr cannot fail and it
-                    // gets no TryFrom impls. Every other inner type parses, so
-                    // FromStr forwards to the inner type's and the two TryFrom
-                    // impls forward to that.
+                    // A newtype directly over `String` takes the value
+                    // verbatim, so its FromStr cannot fail and it gets no
+                    // TryFrom impls. Every other inner type parses, so FromStr
+                    // forwards to the inner type's and the two TryFrom impls
+                    // forward to that.
                     let wraps_string = matches!(typespace.types.get(inner), Some(Type::String));
                     if wraps_string {
                         quote! {
@@ -2835,7 +2835,8 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     })
                     .collect::<Vec<_>>();
 
-                // TYPIFY 1 COMPAT: pull out a lone pat
+                // A single check renders bare; several render each in its own
+                // block.
                 let pat = match &pat[..] {
                     [] => TokenStream::new(),
                     [solo] => solo.clone(),

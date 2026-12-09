@@ -6044,10 +6044,8 @@ fn test_newtype_from_str_forwards_to_a_non_string_inner() {
     }
 }
 
-// TYPIFY COMPAT: an unconstrained newtype directly over `String` takes
-// the value verbatim, so its `FromStr` cannot fail and typify 1 writes
-// no `TryFrom` impls beside it. The pinned form is `StringVersion` in
-// typify 1's `various-enums.rs`.
+// An unconstrained newtype directly over `String` takes the value
+// verbatim, so its `FromStr` cannot fail and it gets no `TryFrom` impls.
 #[test]
 fn test_newtype_from_str_wraps_a_string_inner() {
     let builder = typespace_builder!(
