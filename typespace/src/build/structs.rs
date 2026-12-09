@@ -491,9 +491,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Struct<Id> {
             }
         });
 
-        // An ordinary struct is neither of typify's comparison-derive
-        // exceptions, so it is never exempt.
-        let derive_attr = typespace.render_derives(&traits, extra_derives, false, out);
+        let derive_attr = typespace.render_derives(&traits, extra_derives, out);
         let attrs = typespace.render_attrs(extra_attrs);
 
         let mut serde = serde_derives.item_attrs(out);
@@ -926,9 +924,7 @@ impl UnitStruct {
             }
         });
 
-        // A unit struct is neither of typify's comparison-derive
-        // exceptions, so it is never exempt.
-        let derive_attr = typespace.render_derives(&traits, extra_derives, false, out);
+        let derive_attr = typespace.render_derives(&traits, extra_derives, out);
         let attrs = typespace.render_attrs(extra_attrs);
         let serde_attr = SerdeDerives::new(&traits).item_attrs(out);
 
@@ -1338,9 +1334,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TupleStruct<Id> {
             TokenStream::new()
         };
 
-        // A tuple struct is neither of typify's comparison-derive
-        // exceptions, so it is never exempt.
-        let derive_attr = typespace.render_derives(&traits, extra_derives, false, out);
+        let derive_attr = typespace.render_derives(&traits, extra_derives, out);
         let attrs = typespace.render_attrs(extra_attrs);
 
         let rest_ident_iter = rest_ident.into_iter();
@@ -2461,12 +2455,6 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
 
         let inner_ident = typespace.render_ident(inner, out);
 
-        // A newtype wrapping `String` directly is typify's other
-        // comparison-derive exception.
-        // TYPIFY COMPAT: read by render_derives' exemption and by the
-        // unconstrained newtype's FromStr just below.
-        let wraps_string = matches!(typespace.types.get(inner), Some(Type::String));
-
         let vis = matches!(constraints, NewtypeConstraints::None).then(|| quote! { pub });
 
         let constraint_impl = self.render_constraint_impl(typespace, out, &mut traits);
@@ -2487,7 +2475,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
             }
         });
 
-        let derive_attr = typespace.render_derives(&traits, extra_derives, wraps_string, out);
+        let derive_attr = typespace.render_derives(&traits, extra_derives, out);
         let attrs = typespace.render_attrs(extra_attrs);
 
         // A newtype struct is its inner value on the wire.
@@ -2687,19 +2675,15 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     }
                 });
 
-                // TYPIFY COMPAT: typify 1 writes no Display for an allow or
-                // deny list newtype.
-                let display_impl = (traits.remove(TypespaceTrait::Display)
-                    && !typespace.settings.typify_compat)
-                    .then(|| {
-                        quote! {
-                            impl ::std::fmt::Display for #name_ident {
-                                fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-                                    self.0.fmt(f)
-                                }
+                let display_impl = traits.remove(TypespaceTrait::Display).then(|| {
+                    quote! {
+                        impl ::std::fmt::Display for #name_ident {
+                            fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+                                self.0.fmt(f)
                             }
                         }
-                    });
+                    }
+                });
 
                 let not =
                     matches!(constraints, NewtypeConstraints::AllowList(_)).then(|| quote! { ! });
@@ -2806,11 +2790,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> NewtypeStruct<Id> {
                     },
                 };
 
-                // TYPIFY COMPAT: typify 1 writes no Display for a
-                // constrained string newtype.
-                let display_impl = (traits.remove(TypespaceTrait::Display)
-                && !typespace.settings.typify_compat)
-                .then(|| {
+                let display_impl = traits.remove(TypespaceTrait::Display).then(|| {
                     quote! {
                         impl ::std::fmt::Display for #name_ident {
                             fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {

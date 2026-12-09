@@ -23,6 +23,8 @@
 * A string length or item count bound past `u32::MAX`, which schemars 0.8
   cannot represent, is omitted from the `JsonSchema` impl rather than
   truncated.
+* `Settings::typify_compat` is removed, along with the typify-matching
+  behavior it selected.
 
 ## [0.1.4] - 2026-11-23
 

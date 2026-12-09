@@ -71,14 +71,6 @@ pub struct Settings {
     /// [`GeneratedCrate`]. A crate with no entry uses its canonical path, e.g.
     /// `::serde_json`.
     pub crate_paths: CratePaths,
-
-    // TYPIFY COMPAT ANCHOR. This setting exists so typespace can
-    // imitate typify's renderer while typify moves onto it, and it goes
-    // away when that finishes. Every site whose behavior changes under
-    // it carries a TYPIFY COMPAT marker; grep the marker to find all of
-    // them, and removing the setting means removing every one.
-    #[doc(hidden)]
-    pub typify_compat: bool,
 }
 
 /// The traits an ordered-lookup container (`BTreeMap`, or the ordered
@@ -166,7 +158,6 @@ impl Settings {
             extra_attrs: Default::default(),
             struct_builder: false,
             crate_paths: Default::default(),
-            typify_compat: false,
         }
     }
 
@@ -409,13 +400,6 @@ impl Settings {
     /// segments with no generic arguments.
     pub fn with_crate_path(mut self, krate: GeneratedCrate, path: &str) -> Self {
         self.crate_paths.set(krate, path);
-        self
-    }
-
-    // TYPIFY COMPAT
-    #[doc(hidden)]
-    pub fn with_typify_compat(mut self, typify_compat: bool) -> Self {
-        self.typify_compat = typify_compat;
         self
     }
 }

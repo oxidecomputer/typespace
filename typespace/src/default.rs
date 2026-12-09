@@ -307,9 +307,9 @@ impl<'a, Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TypespaceRendere
             .expect("an error should not be possible post-validation")
             .expect("a value should be generated with Mode::Generate");
 
-        match (enum_default, &settings.typify_compat) {
-            ((_, Some(variant_name)), false) => EnumDefault::Variant(variant_name),
-            ((default_value, _), _) => EnumDefault::Value(default_value),
+        match enum_default {
+            (_, Some(variant_name)) => EnumDefault::Variant(variant_name),
+            (default_value, None) => EnumDefault::Value(default_value),
         }
     }
 }

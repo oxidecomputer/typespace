@@ -367,12 +367,6 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Enum<Id> {
             (false, false) => EnumSpecialImpls::default(),
         };
 
-        // TYPIFY COMPAT: read by render_derives' exemption. The
-        // predicate is broader than all_unit_variants, which excludes
-        // an empty or untagged enum--exclusions that serve the
-        // Display/FromStr impls above, not the derive list.
-        let every_variant_is_unit = self.every_variant_is_unit();
-
         let serde_derives = SerdeDerives::new(&derived_traits);
         let mut serde = serde_derives.item_attrs(out);
         serde.extend(match tag_type {
@@ -470,8 +464,7 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Enum<Id> {
             serde.push(quote! { deny_unknown_fields });
         }
 
-        let derive_attr =
-            typespace.render_derives(&derived_traits, extra_derives, every_variant_is_unit, out);
+        let derive_attr = typespace.render_derives(&derived_traits, extra_derives, out);
         let attrs = typespace.render_attrs(extra_attrs);
 
         let EnumSpecialImpls {

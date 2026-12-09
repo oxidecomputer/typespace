@@ -42,8 +42,7 @@
 //! containers and strings have `is_empty`, an `Option` has `is_none`,
 //! and named types, natives, arrays, tuples, numbers, and booleans have
 //! nothing a generated attribute can name. [`Skip::for_default`] holds
-//! that per-type table; the typify compatibility cases and the TODOs are
-//! on its arms.
+//! that per-type table; the TODOs are on its arms.
 
 use std::collections::BTreeMap;
 
@@ -167,7 +166,7 @@ impl<'a, Id: Ord> PropertyRepr<'a, Id> {
             // absence and the default value.
             (_, StructPropertyState::Default, _) => Self::Value {
                 default: true,
-                skip: Skip::for_default(&prop.type_id, types, settings),
+                skip: Skip::for_default(&prop.type_id, types),
             },
 
             // An optional field that is also an Option<T> may be the type
@@ -227,11 +226,7 @@ impl<'a, Id: Ord> PropertyRepr<'a, Id> {
 
 impl<'a, Id: Ord> Skip<'a, Id> {
     /// The skip for a field in the `Default` state.
-    fn for_default(
-        id: &'a Id,
-        types: &'a BTreeMap<Id, Type<Id>>,
-        settings: &Settings,
-    ) -> Option<Self> {
+    fn for_default(id: &'a Id, types: &'a BTreeMap<Id, Type<Id>>) -> Option<Self> {
         match types.get(id).unwrap() {
             // Here we assume that the generated type for the field has an
             // implementation of Default. There isn't a simple "is_default()"
@@ -248,12 +243,7 @@ impl<'a, Id: Ord> Skip<'a, Id> {
             // that `of` adds for a Box<Option<T>> is a no-op there too.
             Type::Option(_) => Some(Skip::IsNone),
 
-            Type::Box(boxed_id) => Self::for_default(boxed_id, types, settings),
-
-            // TYPIFY COMPAT. typify never skips serialization of a
-            // default-state String, so imitation withholds the skip;
-            // the skip below returns when the flag goes.
-            Type::String if settings.typify_compat => None,
+            Type::Box(boxed_id) => Self::for_default(boxed_id, types),
 
             Type::Vec(_) | Type::Map(_, _) | Type::Set(_) | Type::String => Some(Skip::IsEmpty(id)),
 
