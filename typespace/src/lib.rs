@@ -1455,13 +1455,17 @@ pub(crate) fn tuple_tokens(parts: &[TokenStream]) -> TokenStream {
 /// [`Typespace::iter_types`].
 pub struct Typespace<Id> {
     pub(crate) types: BTreeMap<Id, Type<Id>>,
-    /// The settings supplied at finalization, which govern rendering.
-    pub settings: Settings,
+    pub(crate) settings: Settings,
     /// The crates the consumer recorded for its native types.
     pub(crate) dependencies: Vec<codespace::Dependency>,
 }
 
 impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Typespace<Id> {
+    /// The settings supplied at finalization, which govern rendering.
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
     /// Look up a type by its id.
     ///
     /// # Panics
