@@ -338,6 +338,64 @@ fn parameter_idents_borrow_by_rule() {
     );
 }
 
+// An all-unit enum goes by value only when it is `Copy`. Under
+// `Settings::minimal` nothing grants `Copy`, so a by-value parameter
+// would move the caller's value; the enum is borrowed like any other
+// named type. With `Copy` desired the enum earns it (it has no
+// children to withhold it) and goes by value. The builder answers the
+// same way before finalization, from the settings alone.
+#[test]
+fn unit_enum_parameter_is_by_value_only_when_copy() {
+    let without_copy = typespace_builder!(Settings::minimal(), {
+        enum Color {
+            Red,
+            Green,
+        }
+    });
+    let with_copy = typespace_builder!(
+        Settings::minimal().with_desired_trait(TypespaceTrait::Copy),
+        {
+            enum Color {
+                Red,
+                Green,
+            }
+        }
+    );
+    let id = "Color".to_string();
+
+    assert_eq!(
+        without_copy.parameter_ident(&id, None, None).to_string(),
+        quote! { &Color }.to_string(),
+        "pre-finalize: a unit enum without Copy is borrowed"
+    );
+    assert_eq!(
+        with_copy.parameter_ident(&id, None, None).to_string(),
+        quote! { Color }.to_string(),
+        "pre-finalize: a unit enum with Copy goes by value"
+    );
+
+    let without_copy = without_copy.finalize(no_cycles).unwrap();
+    let with_copy = with_copy.finalize(no_cycles).unwrap();
+    assert!(!without_copy.get_type(&id).has_impl(TypespaceTrait::Copy));
+    assert!(with_copy.get_type(&id).has_impl(TypespaceTrait::Copy));
+    assert_eq!(
+        without_copy
+            .get_type(&id)
+            .parameter_ident(None, None)
+            .to_string(),
+        quote! { &Color }.to_string(),
+        "a unit enum without Copy is borrowed"
+    );
+    assert_eq!(
+        with_copy
+            .get_type(&id)
+            .parameter_ident(None, None)
+            .to_string(),
+        quote! { Color }.to_string(),
+        "a unit enum with Copy goes by value"
+    );
+}
+
 /// Built-in types answer `has_impl` from what generated code really
 /// gets: a String position renders as `String`, and integers and bool
 /// implement everything tracked here. Floats parse and print but
