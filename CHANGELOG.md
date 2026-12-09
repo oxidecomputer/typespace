@@ -33,6 +33,9 @@
 * A constrained newtype with no attached default value no longer derives
   `Default`; a required `Default` on one fails `finalize` with
   `OffenderReason::UncheckedDefault`.
+* `parameter_ident` passes an enum whose variants are all unit variants by
+  value only when it is `Copy`; otherwise the enum is borrowed like any
+  other named type.
 
 ## [0.1.4] - 2026-11-23
 

@@ -156,8 +156,8 @@ fn enum_variants_via_get_type() {
 
 // Parameter position borrows what a caller cannot hand over cheaply
 // and passes the rest by value. A String becomes a &str rather than a
-// &String; an enum whose variants are all unit variants goes by value
-// while one carrying a payload is borrowed; and an Option and a tuple
+// &String; an enum is borrowed, even one whose variants are all unit
+// variants, when nothing grants it Copy; and an Option and a tuple
 // keep their own syntax and apply the rule to what they hold. `ident`
 // and `ident_in` render the plain and scoped identifiers, on the builder
 // before finalization and on the view after.
@@ -215,7 +215,7 @@ fn parameter_idents_borrow_by_rule() {
         ("u32", quote! { u32 }),
         ("bool", quote! { bool }),
         ("String", quote! { &str }),
-        ("UnitEnum", quote! { UnitEnum }),
+        ("UnitEnum", quote! { &UnitEnum }),
         ("PayloadEnum", quote! { &PayloadEnum }),
         ("MyStruct", quote! { &MyStruct }),
         ("Vec<MyStruct>", quote! { &Vec<MyStruct> }),
@@ -278,7 +278,7 @@ fn parameter_idents_borrow_by_rule() {
         ts.get_type(&unit_enum_id)
             .parameter_ident(Some("types"), None)
             .to_string(),
-        quote! { types::UnitEnum }.to_string()
+        quote! { &types::UnitEnum }.to_string()
     );
 
     // A lifetime names every reference the parameter introduces, and
@@ -305,7 +305,13 @@ fn parameter_idents_borrow_by_rule() {
         ts.get_type(&unit_enum_id)
             .parameter_ident(None, Some("a"))
             .to_string(),
-        quote! { UnitEnum }.to_string()
+        quote! { &'a UnitEnum }.to_string()
+    );
+    assert_eq!(
+        ts.get_type(&"u32".to_string())
+            .parameter_ident(None, Some("a"))
+            .to_string(),
+        quote! { u32 }.to_string()
     );
 
     // Scope and lifetime are independent, so both together read as a
@@ -334,7 +340,7 @@ fn parameter_idents_borrow_by_rule() {
         ts.get_type(&unit_enum_id)
             .parameter_ident(Some("types"), Some("a"))
             .to_string(),
-        quote! { types::UnitEnum }.to_string()
+        quote! { &'a types::UnitEnum }.to_string()
     );
 }
 
