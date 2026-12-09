@@ -1,14 +1,4 @@
-#[derive(
-    ::serde::Serialize,
-    Clone,
-    Debug,
-    Default,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd
-)]
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
 pub struct Tags(::std::vec::Vec<::std::string::String>);
 impl ::std::ops::Deref for Tags {
