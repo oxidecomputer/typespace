@@ -308,7 +308,10 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Struct<Id> {
                     }
                     // This case is to avoid the clippy::unit_arg lint.
                     DefaultConstructor::Default if *is_unit => quote! { Ok(()) },
-                    DefaultConstructor::Default => quote! { Ok(Default::default()) },
+                    DefaultConstructor::Default => {
+                        let default = crate::std_default(&typespace.settings.std);
+                        quote! { Ok(#default::default()) }
+                    }
                     DefaultConstructor::Generated(default_expr) => {
                         quote! { Ok(super::#default_expr) }
                     }
@@ -420,12 +423,13 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Struct<Id> {
         let builder_impl = typespace
             .render_builder_ident(id, None)
             .map(|builder_ident| {
+                let default = crate::std_default(&typespace.settings.std);
                 quote! {
                     impl #name_ident {
                         pub fn builder() -> #builder_ident {
                             // TODO 9/1/2026
                             // TYPIFY COMPAT: Add std scope
-                            Default::default()
+                            #default::default()
                         }
                     }
                 }
@@ -470,7 +474,10 @@ impl<Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> Struct<Id> {
                      }| {
                         let default_value = match default {
                             DefaultConstructor::None => unreachable!(),
-                            DefaultConstructor::Default => quote! { Default::default() },
+                            DefaultConstructor::Default => {
+                                let default = crate::std_default(&typespace.settings.std);
+                                quote! { #default::default() }
+                            }
                             DefaultConstructor::Generated(default_fn) => default_fn.clone(),
                         };
                         quote! {

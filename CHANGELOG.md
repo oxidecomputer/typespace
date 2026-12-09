@@ -40,6 +40,9 @@
 * A `Vec` default value renders as `[..].into_iter().collect()`, as set
   and map values do, so a configured vec type such as `VecDeque` accepts
   it. No generated code uses `vec!`.
+* Every `Default::default()` in generated code follows the `std` setting,
+  so under `Std::FullyQualified` a generated type named `Default` cannot
+  capture the call.
 * A one-element tuple renders with its trailing comma, `(T,)`, as a type
   and as a value. An enum variant's `From` impl is keyed by the type it
   converts from, so an Item over `X` and a Tuple over `[X]` each get one,

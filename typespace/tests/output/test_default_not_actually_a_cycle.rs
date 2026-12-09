@@ -50,7 +50,9 @@ pub mod defaults {
             a: ::std::option::Option::Some(
                 Box::new(super::A {
                     a: ::std::option::Option::Some(
-                        Box::new(super::A { a: Default::default() }),
+                        Box::new(super::A {
+                            a: ::std::default::Default::default(),
+                        }),
                     ),
                 }),
             ),

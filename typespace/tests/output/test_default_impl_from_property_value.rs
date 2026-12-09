@@ -15,8 +15,8 @@ impl ::std::default::Default for WithDefaultValue {
     fn default() -> Self {
         Self {
             answer: defaults::default_u64::<u32, 42>(),
-            name: Default::default(),
-            maybe: Default::default(),
+            name: ::std::default::Default::default(),
+            maybe: ::std::default::Default::default(),
         }
     }
 }

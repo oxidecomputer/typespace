@@ -4,7 +4,7 @@ pub struct TypicalVecHolder {
 }
 impl TypicalVecHolder {
     pub fn builder() -> builder::TypicalVecHolder {
-        Default::default()
+        ::std::default::Default::default()
     }
 }
 /// Types for composing complex structures.

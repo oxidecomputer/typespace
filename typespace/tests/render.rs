@@ -683,6 +683,45 @@ fn test_enum_variant_from() {
     }
 }
 
+/// A generated type named `Default` does not capture the generator's own
+/// `Default::default()` calls: under the fully qualified std setting
+/// every one names `::std::default::Default`. (schemars's derive writes
+/// an unqualified call of its own, so `JsonSchema` stays out of this.)
+#[test]
+fn test_type_named_default_does_not_shadow_the_trait() {
+    let settings = Settings::minimal()
+        .with_required_trait(TypespaceTrait::Debug)
+        .with_required_trait(TypespaceTrait::PartialEq)
+        .with_required_trait(TypespaceTrait::Serialize)
+        .with_required_trait(TypespaceTrait::Deserialize)
+        .with_desired_trait(TypespaceTrait::Default)
+        .with_struct_builder(true);
+    let builder = typespace_builder!(settings, {
+        struct Default {
+            #[default = 3]
+            level: u32,
+        }
+
+        struct Widget {
+            #[default]
+            name: String,
+            size: Optional<u32>,
+        }
+    });
+    let ts = builder.finalize(no_cycles).unwrap();
+
+    #[check_and_include(
+        "tests/output/test_type_named_default_does_not_shadow_the_trait.rs",
+        common::codespace(&ts).into_stream()
+    )]
+    fn inner() {
+        assert_eq!(import::Default::default().level, 3);
+        let widget = import::Widget::try_from(import::Widget::builder()).unwrap();
+        assert_eq!(widget.name, "");
+        assert_eq!(widget.size, None);
+    }
+}
+
 /// A one-element tuple renders with its trailing comma, `(T,)`, as a
 /// field type and as a value: `(T)` is `T`, and serde would write a
 /// scalar where the schema says a one-element array.

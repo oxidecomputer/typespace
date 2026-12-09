@@ -1447,6 +1447,15 @@ pub(crate) fn tuple_tokens(parts: &[TokenStream]) -> TokenStream {
     }
 }
 
+/// The `Default` trait as the std setting renders it, for a call written
+/// as `#default::default()`.
+pub(crate) fn std_default(std: &Std) -> TokenStream {
+    match std {
+        Std::FullyQualified => quote! { ::std::default::Default },
+        Std::Unqualified => quote! { Default },
+    }
+}
+
 /// A finalized, validated collection of types.
 ///
 /// Produced by [`TypespaceBuilder::finalize`]. Render every named type

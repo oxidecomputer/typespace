@@ -932,8 +932,9 @@ where
                             // TODO 9/4/2026
                             // Qualify default Default
                             let prop_ident = format_ident!("{}", prop_info.rust_name);
+                            let default = crate::std_default(&self.settings.std);
                             rendered_properties.push(quote! {
-                                #prop_ident: Default::default()
+                                #prop_ident: #default::default()
                             });
                         }
                     }
@@ -1086,7 +1087,8 @@ where
                     } else {
                         // TODO 9/8/2026
                         // qualify Default
-                        quote! { Default::default() }
+                        let default = crate::std_default(&self.settings.std);
+                        quote! { #default::default() }
                     };
                     if self.mode == Mode::Generate {
                         let prop_ident = format_ident!("{}", prop_info.rust_name);

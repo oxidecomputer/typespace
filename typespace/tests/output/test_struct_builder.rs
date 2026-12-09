@@ -25,7 +25,7 @@ pub struct MyStruct {
 }
 impl MyStruct {
     pub fn builder() -> builder::MyStruct {
-        Default::default()
+        ::std::default::Default::default()
     }
 }
 /// Types for composing complex structures.
@@ -44,7 +44,7 @@ pub mod builder {
         fn default() -> Self {
             Self {
                 a: Err("no value supplied for a".to_string()),
-                b: Ok(Default::default()),
+                b: Ok(::std::default::Default::default()),
                 c: Err("no value supplied for c".to_string()),
                 d: Ok(super::defaults::default_u64::<u32, 42>()),
             }
