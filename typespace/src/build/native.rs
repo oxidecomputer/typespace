@@ -37,10 +37,9 @@ pub struct Native<Id> {
     // this indirection.
     pub(crate) container: Box<ContainerType>,
 
-    // TODO from typify 1: in order to support const generics, this could be a
-    // TypeOrConst enum, but note that we may some day need to disambiguate
-    // char and &'static str since schemars represents a char as a string of
-    // length 1.
+    // TODO: in order to support const generics, this could be a TypeOrConst
+    // enum, but note that we may some day need to disambiguate char and
+    // &'static str since schemars represents a char as a string of length 1.
     pub(crate) parameters: Vec<Id>,
 }
 

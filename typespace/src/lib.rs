@@ -1776,13 +1776,7 @@ impl<'a, Id: Clone + Ord + std::fmt::Debug + std::fmt::Display> TypespaceRendere
                 }
             });
 
-        // typify collects every derive, its own and the caller's alike,
-        // into one `BTreeSet<&str>`, so the attribute it writes is sorted
-        // by rendered path and carries each derive once. Keying a
-        // `BTreeMap` on the rendered path does the same here: the trait
-        // derives and the extra derives sort together rather than the
-        // extras trailing the rest, and a path named both ways appears
-        // once.
+        // Sort derives by the rendered path.
         let mut derives = BTreeMap::new();
         let mut add = |tokens: TokenStream| {
             derives.insert(tokens.to_string(), tokens);

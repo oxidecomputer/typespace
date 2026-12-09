@@ -6137,10 +6137,8 @@ fn untagged_enum_with_irrefutable_payload_loses_from_str() {
     );
 }
 
-// The same enum with the variants swapped. The answer does not depend on
-// where the irrefutable payload sits in the variant list: typify 1 uses
-// `.any()`, and its `IntOrStr` in `multiple-instance-types.rs` has the
-// `String` variant last and still gets `Display` with no `FromStr`.
+// The same enum with the variants swapped. The result does not depend on
+// where the irrefutable payload sits in the variant list.
 #[test]
 fn untagged_enum_with_irrefutable_payload_last_loses_from_str() {
     let builder = typespace_builder!(
@@ -6173,8 +6171,7 @@ fn untagged_enum_with_irrefutable_payload_last_loses_from_str() {
 // says nothing about which strings it accepts, and a newtype whose only
 // pattern is `".*"` has a validation step between the `&str` and the
 // constructed value even though the pattern accepts every string.
-// Neither payload is irrefutable, so the enum keeps both traits. This is
-// typify 1's `IdOrName` / `IdOrYolo`.
+// Neither payload is irrefutable, so the enum keeps both traits.
 #[test]
 fn untagged_enum_with_pattern_constrained_payload_keeps_from_str() {
     let builder = typespace_builder!(
@@ -6213,7 +6210,6 @@ fn untagged_enum_with_pattern_constrained_payload_keeps_from_str() {
 // untagged enum over two separate `String` newtypes is in exactly the
 // same position as one with a bare `String` payload: the first arm
 // always wins. The newtypes keep their own `FromStr`; the enum does not.
-// This is typify 1's `ReferencesObjectValue`.
 #[test]
 fn untagged_enum_over_string_newtypes_loses_from_str() {
     let builder = typespace_builder!(

@@ -28,17 +28,6 @@
 //!   `finalize` checks through any stack of options, boxes, aliases,
 //!   and newtype structs.
 //! - These also apply to struct-style enum variants' properties.
-//!
-//! typify 1 implements the routing in `value_for_struct_props`
-//! (typify-impl/src/value.rs), requiring the flattened type to be a
-//! struct, an option of one, or a map. typespace enforces the
-//! equivalent rule in `check_type_structure`, differing on two points.
-//! It looks through the option rather than admitting any option, so a
-//! flattened `Optional<u32>` is refused here and admitted there, even
-//! though serde fails on it as surely as on a bare `u32`. And it admits
-//! an enum, which serializes as an object under each of serde's three
-//! tagged representations; an untagged enum is judged one variant at a
-//! time.
 
 mod common;
 
@@ -333,12 +322,7 @@ fn a_flattened_map_leaves_claimed_keys_to_their_properties() {
     );
 }
 
-/// An option is judged by what it wraps.
-///
-/// typify 1 admits any option at all, which lets a flattened
-/// `Option<u32>` through: it serializes cleanly while it holds `None`
-/// and fails the moment it holds a value. The option is transparent to
-/// flattening, so the answer is the inner type's.
+/// An option is judged for flattening by what it wraps.
 #[test]
 fn a_flattened_option_of_a_scalar_is_rejected() {
     let builder = typespace_builder!(settings(), {

@@ -4675,7 +4675,7 @@ mod tests {
     /// the `&str` and the constructed value, so a constrained newtype
     /// is refutable even where the constraint accepts every string:
     /// `Patterned` admits everything `Plain` does and is still
-    /// refutable. This is typify 1's `IdOrYoloYolo`.
+    /// refutable.
     #[test]
     fn irrefutable_stops_at_every_constraint_kind() {
         let mut builder = TypespaceBuilder::new(Settings::minimal());

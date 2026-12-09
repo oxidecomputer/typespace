@@ -1875,7 +1875,7 @@ mod tests {
         );
     }
 
-    /// An optional `NonZero` default, the shape typify 1's goldens show.
+    /// An optional `NonZero` default.
     #[test]
     fn test_option_of_non_zero() {
         let mut types = BTreeMap::new();
@@ -1975,8 +1975,7 @@ mod tests {
         shared_default_fn(types, &id.to_string(), &value).map(|shared| shared.path)
     }
 
-    /// Which default values a shared function produces, matching what
-    /// typify 1's `default_fn` (typify-impl/src/defaults.rs) selects.
+    /// Which default values a shared function produces.
     ///
     /// Only the property type's own node is consulted, so a named type
     /// over an integer takes a function of its own; the `count: Count`
@@ -1987,10 +1986,6 @@ mod tests {
         let types = routing_types();
 
         // A boolean is produced by default_bool, whichever value it is.
-        // typify 1 reaches the helper only for `true`, since it treats
-        // a `false` default as the intrinsic Default; typespace leaves
-        // that choice to its consumer and renders whatever state the
-        // property carries.
         assert_eq!(
             shared_path(&types, "bool", serde_json::json!(true)).as_deref(),
             Some("defaults::default_bool::<true>"),
@@ -2000,10 +1995,8 @@ mod tests {
             Some("defaults::default_bool::<false>"),
         );
 
-        // An integer is produced from a u64 when the value is one, and
-        // from an i64 otherwise. Zero is no exception here: typify 1
-        // treats a zero default as the intrinsic Default before it gets
-        // this far.
+        // An integer is produced from a u64 when the value is non-negative,
+        // and from an i64 otherwise.
         assert_eq!(
             shared_path(&types, "u32", serde_json::json!(7)).as_deref(),
             Some("defaults::default_u64::<u32, 7>"),
@@ -2039,13 +2032,7 @@ mod tests {
         assert_eq!(shared_path(&types, "opt", serde_json::json!(5)), None);
     }
 
-    /// The shared helpers reproduce typify 1's, whose output they have
-    /// to match: `default_bool` appears in typify 1's github.out and
-    /// vega.out goldens, `default_i64` in vega.out, and `default_nzu64`
-    /// in its types-with-defaults.rs golden. No typify 1 golden
-    /// contains `default_u64`, so that one is pinned against the source
-    /// of `impl From<&DefaultImpl> for TokenStream` in typify 1's
-    /// typify-impl/src/defaults.rs.
+    /// Validate the rendering of shared helper functions.
     #[test]
     fn test_shared_default_fn_definitions() {
         assert_eq!(

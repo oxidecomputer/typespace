@@ -105,9 +105,6 @@ impl Slot {
 /// The definition group also fixes an attribute order ahead of the
 /// declaration: doc comment, custom attributes, `derive`, `serde`. That
 /// is attribute order rather than item order, so no slot ranks it.
-///
-/// `Serialize` sits immediately ahead of `Deserialize`: the two are
-/// rendered together for unit and tuple structs, always in that order.
 const ORDER: &[Slot] = &[
     // A: the definition.
     Slot::Declaration,
