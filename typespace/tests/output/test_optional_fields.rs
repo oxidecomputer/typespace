@@ -20,12 +20,12 @@ pub mod absent_as_empty {
     impl ::std::default::Default for AbsentAsEmpty {
         fn default() -> Self {
             AbsentAsEmpty {
-                optional_vec: vec!["x".to_string()],
+                optional_vec: ["x".to_string()].into_iter().collect(),
                 optional_set: ["x".to_string()].into_iter().collect(),
                 optional_map: [("m".to_string(), 1_u32)].into_iter().collect(),
                 optional_unit: (),
-                required_vec: vec!["y".to_string()],
-                default_vec: vec!["z".to_string()],
+                required_vec: ["y".to_string()].into_iter().collect(),
+                default_vec: ["z".to_string()].into_iter().collect(),
                 inner: Some(Inner { a: 7_u32 }),
             }
         }
@@ -71,12 +71,12 @@ pub mod absent_as_none {
     impl ::std::default::Default for AbsentAsNone {
         fn default() -> Self {
             AbsentAsNone {
-                optional_vec: Some(vec!["x".to_string()]),
+                optional_vec: Some(["x".to_string()].into_iter().collect()),
                 optional_set: Some(["x".to_string()].into_iter().collect()),
                 optional_map: Some([("m".to_string(), 1_u32)].into_iter().collect()),
                 optional_unit: Some(()),
-                required_vec: vec!["y".to_string()],
-                default_vec: vec!["z".to_string()],
+                required_vec: ["y".to_string()].into_iter().collect(),
+                default_vec: ["z".to_string()].into_iter().collect(),
                 inner: Some(Inner { a: 7_u32 }),
             }
         }

@@ -609,7 +609,7 @@ where
                     // TYPIFY COMPAT: could rationalize this and Set below;
                     // typify expects vec![] explicitly, but we could change
                     // that.
-                    quote! { vec![ #( #elems ),* ] }
+                    quote! { [ #( #elems ),* ].into_iter().collect() }
                 }))
             }
             Type::Map(key_id, value_id) => {

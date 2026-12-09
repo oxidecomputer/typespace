@@ -4509,7 +4509,6 @@ fn test_default_value_container_kinds() {
 /// `[elem, ..].into_iter().collect()` expression the walk emits only
 /// needs `FromIterator`, which every one of these implements.
 #[test]
-#[ignore = "a Vec default renders as vec![..], which a configured vec type like VecDeque does not accept; goes with dropping the last vec! in generated code"]
 fn test_default_value_configured_containers() {
     let settings = default_settings()
         .with_vec_type(ContainerType::vec().with_path("::std::collections::VecDeque"))

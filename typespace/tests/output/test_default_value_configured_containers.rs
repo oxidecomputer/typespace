@@ -16,15 +16,16 @@ impl ::std::default::Default for ConfiguredContainers {
         }
     }
 }
+/// Generation of default values for serde.
 pub mod defaults {
+    pub(super) fn configured_containers_numbers() -> ::std::collections::VecDeque<u32> {
+        [8_u32, 6_u32, 7_u32].into_iter().collect()
+    }
     pub(super) fn configured_containers_counts() -> ::std::collections::HashMap<
         ::std::string::String,
         u32,
     > {
         [("a".to_string(), 1_u32)].into_iter().collect()
-    }
-    pub(super) fn configured_containers_numbers() -> ::std::collections::VecDeque<u32> {
-        [8_u32, 6_u32, 7_u32].into_iter().collect()
     }
     pub(super) fn configured_containers_tags() -> ::std::collections::HashSet<u32> {
         [1_u32, 2_u32, 3_u32].into_iter().collect()

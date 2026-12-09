@@ -4,7 +4,7 @@ impl ::std::default::Default for MyTupleStruct {
         MyTupleStruct(
             "one".to_string(),
             2_u32,
-            vec!["three".to_string(), "four".to_string()],
+            ["three".to_string(), "four".to_string()].into_iter().collect(),
         )
     }
 }
