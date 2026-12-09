@@ -25,6 +25,11 @@
   truncated.
 * `Settings::typify_compat` is removed, along with the typify-matching
   behavior it selected.
+* A type's items render in one order: the declaration; its conversions (a
+  struct's `builder()`, a newtype's `Deref`, `From`, and `TryFrom`
+  constructor, an enum's variant `From` impls); `TryFrom<&str>` and
+  `TryFrom<String>`; then `Default`, `Display`, `FromStr`, `Serialize`,
+  `Deserialize`, and `JsonSchema`.
 
 ## [0.1.4] - 2026-11-23
 
