@@ -2,6 +2,12 @@
 
 ## Next
 
+## [0.2.0] - 2026-12-10
+
+This release contains many breaking changes as we navigate past the initial
+typify cut-over. The goal of these changes is to generate more consistent, more
+precise code.
+
 * `TypespaceTrait::JsonSchema` now refers to version 1.x of schemars.
   Existing requests for schemars 0.8 should change to `JsonSchema08`; the
   `TraitSpec` text `JsonSchema` and `::schemars::JsonSchema` translate to the
@@ -174,6 +180,7 @@
 
 * Initial release
 
+[0.2.0]: https://github.com/oxidecomputer/typespace/releases/v0.2.0
 [0.1.4]: https://github.com/oxidecomputer/typespace/releases/v0.1.4
 [0.1.3]: https://github.com/oxidecomputer/typespace/releases/v0.1.3
 [0.1.2]: https://github.com/oxidecomputer/typespace/releases/v0.1.2
